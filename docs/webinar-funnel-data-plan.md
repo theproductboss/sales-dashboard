@@ -13,16 +13,17 @@ Source (organic channel) → Registered → Phone captured → Attended → Book
 | Registered / Attended / Not Attend | Kit tags `[The Collective Webinar] 2026 <Month> MM/DD <State>` (2 sessions/week) | Working — dashboard reads it live |
 | New vs already on list | Kit subscriber `created_at` vs session date | Working (snapshot) |
 | Prior ManyChat contact | Kit tags like `10K Freebie \| Instagram Comments` | Partial — history only |
-| Registration source | — | **Missing.** Registrations arrive via API with empty attribution (no form, referrer, UTM) |
-| Phone number | Kit `phone` / `phone_number` fields | **Empty** for webinar registrants |
+| Registration source | WebinarJam (embedded form on theproductbossworkshops.com; ads vs organic tracked there) | **Missing in Kit.** WebinarJam's native Kit integration sends no source/UTM |
+| Phone number | EZ Texting SMS form (separate from WebinarJam) | **Not in Kit.** Needs EZ Texting export or Zap |
 | Booked call | Calendly (repo's Slack report reads it) | Not joined to webinar data |
-| Joined Collective | Kajabi / payments | Not joined |
+| Joined Collective | Kit tag `Collective - Current Member`; SamCart / Whop; Slack Payments channel | Partly joined via Kit tag (snapshot) |
 
 ## Findings so far
 
 - ~60% of each session's registrants are brand-new to the list (includes ads).
 - New registrants show up ~16–25%; existing subscribers 22–57%.
 - Only 42 of 1,262 registrants (3.3%) across 11/16–11/30 have ever come through a ManyChat freebie.
+- Of 59 new members tagged Sep 1–Dec 1, 36 registered for a Collective webinar and 33 attended live; 20 of those 33 were already on the list before their webinar.
 - Show-up on 11/30 was 19% vs ~31% average of the four sessions before.
 
 ## Fixes needed to track organic source
