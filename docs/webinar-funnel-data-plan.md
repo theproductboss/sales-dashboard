@@ -33,3 +33,14 @@ Source (organic channel) → Registered → Phone captured → Attended → Book
 2. Hidden UTM fields on the webinar registration page, passed to the webinar platform AND to Kit (custom fields `reg_utm_source`, `reg_utm_medium`, `reg_utm_campaign`, `reg_utm_content`, `reg_date`).
 3. Make phone required (or strongly prompted) on registration and pass it to Kit.
 4. Calendly: pass the registrant's email/UTMs on the booking link so calls join back to the webinar and source.
+
+## Update 2026-12-02: WebinarJam exports analysed
+
+Source: Drive folder "Webinar Exports for Claude" (41 registrant CSVs + revenue breakdown workbook). Scripts in `webinar-analysis/`.
+
+- UTMs ARE captured in WebinarJam (Kit just doesn't receive them).
+- Oct 5 – Nov 30: paid ads 2,690 registrants, 16.7% show-up. Organic invite/reminder emails 429 registrants, 50.8% show-up. "We're live" emails 252, 98% (link drops people into the room). ManyChat 30 registrants, 40%. Website popup/banner 23, 48%. Podcast 4. No UTM 202 (5.6%).
+- Organic is ~5–10% of registrants except when the full list is emailed (11/16: 44%, 11/18: 53%), and those were the two best-attended sessions.
+- Show-up rises with revenue level ($25k–$500k ≈ 35% vs 21% for zero revenue).
+- Giving a phone number is not associated with higher show-up (paid: 14.4% with phone vs 23.0% without).
+- Calls booked are only available by revenue level, not by person, so book rate by channel needs a per-person booking export.
