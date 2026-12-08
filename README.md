@@ -275,6 +275,23 @@ with the show-up and book rates, for everyone, ads and organic; then two bar
 charts of the live attendees' revenue levels, one for ads and one for
 organic, with the part of each bar that booked a call shaded darker.
 
+**Organic registrants: how and when they got on the list** counts the
+organic registrants (and live attendees and bookers) by the first thing that
+put them on the Kit list (this webinar, an earlier webinar, a freebie or
+opt-in, the podcast, a challenge or event, a purchase) and by how long they'd
+been on the list. Show each person for their Kit join date, their earliest
+Kit tag and its date, and their first-ever Collective registration with its
+UTM (for example: registered for Dec 2, but first registered on Nov 22 from
+a podcast link). Kit only hands out tags one subscriber at a time, so these
+load for the organic registrants of the last 120 days (`KIT_ENTRY_DAYS`), up
+to 400 new people a sync, and are cached after that.
+
+**What counts as a Meta ad:** utm_source starting with meta, facebook or fb
+(so `meta-WebsiteKeyInfo` counts), a paid/cpc medium, or a Kit reminder email
+link (such as "psst, you can still get in") that still carries a Meta ad-set
+ID in utm_term. That last group opted in from an ad; clicking the reminder
+overwrote WebinarJam's ad tags, so they show as **Meta ad → reminder email**.
+
 Filters show only past customers, one program, returning attendees, people
 new to the list, or bookers, and a search finds a person across webinars.
 

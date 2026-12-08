@@ -15,12 +15,15 @@ async function kitFetch(apiKey, path) {
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     lastRequest = Date.now();
     const res = await fetch(`${KIT_BASE}${path}`, { headers: { 'X-Kit-Api-Key': apiKey, Accept: 'application/json' } });
-    if (res.status === 429) {
+    const text = await res.text();
+    // When the key is over its limit Kit sometimes answers "Retry later" as
+    // plain text instead of a 429, so treat both the same way.
+    if (res.status === 429 || /^\s*retry later/i.test(text)) {
       await new Promise((r) => setTimeout(r, 15000 * (attempt + 1)));
       continue;
     }
-    if (!res.ok) throw new Error(`Kit API error ${res.status} on ${path.split('?')[0]}: ${(await res.text()).slice(0, 200)}`);
-    return res.json();
+    if (!res.ok) throw new Error(`Kit API error ${res.status} on ${path.split('?')[0]}: ${text.slice(0, 200)}`);
+    return JSON.parse(text);
   }
   throw new Error(`Kit API kept rate-limiting ${path.split('?')[0]}`);
 }
@@ -80,14 +83,23 @@ function classifyTags(tags) {
   return { programTags, attendedTags };
 }
 
+// Custom fields that say where someone came from (UTMs, referrer, landing
+// page), if a form or integration filled them in.
+const SOURCE_FIELD = /utm|source|campaign|medium|referr|landing|lead.?source|how.?did/i;
+function sourceFields(fields) {
+  const out = {};
+  for (const [k, v] of Object.entries(fields || {})) if (v && SOURCE_FIELD.test(k)) out[k] = String(v).slice(0, 200);
+  return Object.keys(out).length ? out : undefined;
+}
+
 async function fetchKitHistory(apiKey) {
   const tags = await listAll(apiKey, '/tags', 'tags');
   const { programTags, attendedTags } = classifyTags(tags);
 
-  // email -> { joinedAt, state }
+  // email -> { id, joinedAt, state, sourceFields }
   const subscribers = new Map();
   for (const s of await listAll(apiKey, '/subscribers?status=all', 'subscribers')) {
-    subscribers.set(String(s.email_address).toLowerCase(), { joinedAt: s.created_at, state: s.state });
+    subscribers.set(String(s.email_address).toLowerCase(), { id: s.id, joinedAt: s.created_at, state: s.state, sourceFields: sourceFields(s.fields) });
   }
 
   // email -> { collective: [{ tag, taggedAt }], ... }
@@ -116,6 +128,45 @@ async function fetchKitHistory(apiKey) {
   return { subscribers, programs, attended, tagCounts: Object.fromEntries(programTags.map((p) => [p.key, p.tags.length])) };
 }
 
+// How someone first got on the list: their earliest Kit tags (the opt-in,
+// podcast, challenge or webinar that added them). Kit only gives tags one
+// subscriber at a time, so this runs just for the people the page needs and
+// keeps what it found: a person's first tags never change, so each one is
+// fetched once per server (and once ever when a cache file is set).
+const entryCache = new Map();
+let entryCacheLoaded = false;
+function loadEntryCache(file) {
+  if (entryCacheLoaded || !file) return;
+  entryCacheLoaded = true;
+  try {
+    for (const [email, v] of Object.entries(JSON.parse(require('fs').readFileSync(file, 'utf8')))) entryCache.set(email, v);
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.warn(`Ignoring Kit entry cache ${file}: ${err.message}`);
+  }
+}
+function saveEntryCache(file) {
+  if (!file) return;
+  const fs = require('fs');
+  fs.mkdirSync(require('path').dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(Object.fromEntries(entryCache)));
+}
+
+async function fetchEntryPoints(apiKey, history, emails, { max = 400, cacheFile } = {}) {
+  loadEntryCache(cacheFile);
+  let fetched = 0, skipped = 0;
+  for (const email of emails) {
+    const sub = history.subscribers.get(email);
+    if (!sub || !sub.id || entryCache.has(email)) continue;
+    if (fetched >= max) { skipped += 1; continue; }
+    const tags = await listAll(apiKey, `/subscribers/${sub.id}/tags`, 'tags');
+    tags.sort((a, b) => String(a.tagged_at).localeCompare(String(b.tagged_at)));
+    entryCache.set(email, { firstTags: tags.slice(0, 4).map((t) => ({ name: t.name, at: t.tagged_at })), tagCount: tags.length });
+    fetched += 1;
+  }
+  if (fetched) saveEntryCache(cacheFile);
+  return { fetched, skipped };
+}
+
 // One person's Kit history, all-time. The page compares these dates with
 // each webinar registration, so "on the list before" and "attended a past
 // webinar" are judged as of that registration.
@@ -137,7 +188,9 @@ function kitProfile(history, email) {
     state: sub ? sub.state : null,
     programs,
     webinarsAttendedAt: (history.attended.get(email) || []).filter(Boolean).sort(),
+    sourceFields: sub ? sub.sourceFields : undefined,
+    entry: entryCache.get(email),
   };
 }
 
-module.exports = { PROGRAMS, classifyTags, fetchKitHistory, kitProfile };
+module.exports = { PROGRAMS, classifyTags, fetchKitHistory, fetchEntryPoints, kitProfile };

@@ -194,3 +194,14 @@ test('webinar stats: attendance curve, revenue ranges and the 20% goal', () => {
   const post = parsePostWebinarStats('*How many attended (in total)?*\n36\n*How many attended (max at one time)*\n31\n*What was the show up rate?*\n19.05%\n*How many booked a call? (Number and percentage)*\n15 - 48% (7 at 25k+ - 22.5%)');
   assert.deepEqual(post, { attendedTotal: 36, maxAtOnce: 31, showRate: 0.1905, bookedText: '15 - 48% (7 at 25k+ - 22.5%)' });
 });
+
+test('counts Meta ads, including ad leads re-captured by a reminder email', () => {
+  const { isMetaAd } = require('../src/leads/sources');
+  assert.equal(isMetaAd({ source: 'meta', campaign: 'x' }), true);
+  assert.equal(isMetaAd({ source: 'meta-WebsiteKeyInfo' }), true);
+  assert.equal(isMetaAd({ source: 'psst', medium: 'email', term: '52557124518780' }), true, 'ad-set ID survives the email link');
+  assert.equal(isMetaAd({ source: 'psst', medium: 'button' }), false);
+  assert.equal(isMetaAd({ source: 'invite', medium: 'email' }), false);
+  assert.equal(isMetaAd({ source: 'metaphor' }), false);
+  assert.equal(isMetaAd({ source: 'podcast', term: '52557124518780' }), false, 'only email links carry a re-captured ad');
+});

@@ -6,7 +6,8 @@ const { requireEnv } = require('../config');
 const { fetchAllRegistrations } = require('./webinarjam');
 const { fetchBookings, fetchPayments, fetchThreadEmails, fetchPostWebinarStats } = require('./slackActivity');
 const { buildWebinarStats } = require('./webinarStats');
-const { fetchKitHistory, kitProfile, PROGRAMS } = require('./kit');
+const { fetchKitHistory, fetchEntryPoints, kitProfile, PROGRAMS } = require('./kit');
+const { isMetaAd } = require('./sources');
 const { buildNameIndex, matchItems } = require('./matchPeople');
 const { buildLeads } = require('./buildLeads');
 const { renderTracker } = require('./render');
@@ -76,6 +77,22 @@ async function loadInputs({ demo = DEMO } = {}) {
       kit = await fetchKitHistory(process.env.KIT_API_KEY);
     } catch (err) {
       warnings.push(`Couldn't read Kit (${err.message}); list history is missing this sync.`);
+    }
+  }
+  if (kit) {
+    // How the organic registrants of recent webinars first got on the list.
+    // Live attendees go first so they're covered even if Kit runs slow.
+    const since = new Date(Date.now() - Number(process.env.KIT_ENTRY_DAYS || 120) * 86400000).toISOString();
+    const organic = registrations
+      .filter((r) => r.webinarDate && r.webinarDate >= since && !isMetaAd(r.utm))
+      .sort((a, b) => Number(b.attendedLive) - Number(a.attendedLive) || String(b.webinarDate).localeCompare(String(a.webinarDate)));
+    try {
+      const { skipped } = await fetchEntryPoints(process.env.KIT_API_KEY, kit, [...new Set(organic.map((r) => r.email))], {
+        cacheFile: process.env.KIT_ENTRY_CACHE_FILE || path.join(OUT_DIR, '.kit-entry-cache.json'),
+      });
+      if (skipped) warnings.push(`${skipped} organic registrants' first Kit tags will load over the next few syncs (Kit rate limit).`);
+    } catch (err) {
+      warnings.push(`Couldn't read first Kit tags (${err.message}); "how they got on the list" is partial this sync.`);
     }
   }
   return { registrations, bookings, payments, warnings, threadEmails, slackPosts, kit };

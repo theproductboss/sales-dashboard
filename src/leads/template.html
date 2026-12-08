@@ -1160,14 +1160,18 @@ function tenure(joinedAt, registeredAt) {
 function sourceGroup(utm) {
   const src = String(utm.source || '').toLowerCase(), med = String(utm.medium || '').toLowerCase();
   if (!src && !utm.campaign) return { key: 'none', label: 'No UTM (assumed Instagram)', ad: false };
-  if (/^(meta|facebook|fb)$/.test(src) || /\b(paid|cpc|ppc)\b/.test(med)) return { key: 'ad', label: 'Paid ads (Meta)', ad: true };
-  if (/email|convertkit|^kit$|newsletter|invite/.test(src) || /email/.test(med)) return { key: 'email', label: 'Email', ad: false };
+  if (/^(meta|facebook|fb)\b/.test(src) || /\b(paid|cpc|ppc)\b/.test(med)) return { key: 'ad', label: 'Paid ads (Meta)', ad: true };
+  const fromEmail = /email|convertkit|^kit$|newsletter|invite/.test(src) || /email/.test(med);
+  // Reminder emails to people who opted in from an ad overwrite the ad's
+  // UTMs, but keep the Meta ad-set ID in utm_term, so they still count as ads.
+  if (fromEmail && /^\d{12,}$/.test(String(utm.term || '').trim())) return { key: 'ad_email', label: 'Meta ad → reminder email', ad: true };
+  if (fromEmail) return { key: 'email', label: 'Email', ad: false };
   if (/instagram|^ig$|manychat/.test(src) || /manychat/.test(med)) return { key: 'instagram', label: 'Instagram', ad: false };
   if (/website|site|blog/.test(src)) return { key: 'website', label: 'Website', ad: false };
   if (/podcast/.test(src)) return { key: 'podcast', label: 'Podcast', ad: false };
   return { key: 'other', label: `Other (${utm.source})`, ad: false };
 }
-const SOURCE_ORDER = ['ad', 'email', 'instagram', 'none', 'website', 'podcast', 'other'];
+const SOURCE_ORDER = ['ad', 'ad_email', 'email', 'instagram', 'none', 'website', 'podcast', 'other'];
 
 // How long they'd been on the list when they registered.
 const TENURE_BUCKETS = [
@@ -1360,6 +1364,115 @@ function whoBookedHtml(w, views) {
   </section>`;
 }
 
+// ---- How organic people got on the list ----
+// Every Collective registration per person, oldest first, so a row can say
+// "first registered for the Nov 9 webinar, from the podcast, on Oct 30".
+const regHistory = new Map();
+for (const w of WEBINARS) for (const r of w.registrants || []) {
+  if (!regHistory.has(r.email)) regHistory.set(r.email, []);
+  regHistory.get(r.email).push({ registeredAt: r.registeredAt, webinarDate: w.webinarDate, utm: r.utm || {} });
+}
+for (const list of regHistory.values()) list.sort((a, b) => String(a.registeredAt).localeCompare(String(b.registeredAt)));
+
+const ENTRY_KINDS = [
+  { key: 'this', label: 'This webinar (new to the list)' },
+  { key: 'webinar', label: 'An earlier webinar' },
+  { key: 'freebie', label: 'Freebie or opt-in' },
+  { key: 'podcast', label: 'Podcast' },
+  { key: 'event', label: 'Challenge, bootcamp or event' },
+  { key: 'buyer', label: 'Bought something' },
+  { key: 'other', label: 'Other Kit tag' },
+  { key: 'untagged', label: 'Form or import with no tag' },
+  { key: 'nokit', label: 'Not in Kit' },
+  { key: 'pending', label: 'Kit history still loading' },
+];
+const entryLabel = (key) => (ENTRY_KINDS.find((e) => e.key === key) || {}).label || key;
+
+// The first thing that put them on the list, from their earliest Kit tag.
+function entryPoint(v) {
+  const k = v.k;
+  if (!k || !k.joinedAt) return { kind: 'nokit' };
+  if (!k.entry) return { kind: 'pending', at: k.joinedAt };
+  const t = k.entry.firstTags[0];
+  // Kit tags people the moment a tagged form adds them, so a first tag more
+  // than a day after they joined means they came in some other way.
+  if (!t || new Date(t.at) - new Date(k.joinedAt) > DAY_MS) return { kind: 'untagged', at: k.joinedAt, later: t };
+  const name = t.name;
+  let kind = 'other';
+  if (/webinar/i.test(name)) kind = Math.abs(new Date(t.at) - new Date(v.r.registeredAt)) < DAY_MS ? 'this' : 'webinar';
+  else if (/podcast|episode/i.test(name)) kind = 'podcast';
+  else if (/purchas|bought|customer|student|enrolled|\bpaid\b|buyer/i.test(name)) kind = 'buyer';
+  else if (/challenge|bootcamp|workshop|summit|masterclass|event|intensive|class\b/i.test(name)) kind = 'event';
+  else if (/freebie|opt.?in|lead.?magnet|guide|checklist|download|template|quiz|cheat|toolkit|playbook|calculator|resource|e-?book|pdf|training|mini.?course|swipe|vault|list\b/i.test(name)) kind = 'freebie';
+  return { kind, at: t.at, tag: name };
+}
+
+const utmText = (utm) => {
+  if (!utm || (!utm.source && !utm.campaign)) return 'no UTM';
+  return [utm.source, utm.medium, utm.campaign].filter(Boolean).join(' / ') + (utm.content ? ` (${utm.content})` : '');
+};
+const daysBefore = (from, to) => {
+  const t = tenure(from, to);
+  return t ? (t.isNew ? 'same day' : `${t.text} before`) : '';
+};
+
+function originRowHtml(v, w) {
+  const { r, lead, k } = v, e = v.entry;
+  const first = (regHistory.get(r.email) || [])[0];
+  const earlierReg = first && first.registeredAt < r.registeredAt && first.webinarDate !== w.webinarDate ? first : null;
+  const timesBefore = (regHistory.get(r.email) || []).filter((x) => x.registeredAt < r.registeredAt && x.webinarDate !== w.webinarDate).length;
+  const status = [r.attendedLive ? `<span class="pill good">Live</span> <span class="small muted">${r.minutesWatched} min</span>` : w.happened ? '<span class="pill warn">No-show</span>' : '<span class="pill">Not yet</span>',
+    r.bookedForThis ? '<span class="pill good">Booked</span>' : '', v.paid ? `<span class="pill good">Paid ${money(lead.paidAmount)}</span>` : ''].filter(Boolean).join(' ');
+  const fields = k && k.sourceFields ? `<div class="muted small">Kit fields: ${esc(Object.entries(k.sourceFields).map(([a, b]) => `${a}=${b}`).join(', '))}</div>` : '';
+  const onList = !k ? '' : !k.joinedAt ? '<span class="muted small">Not in Kit</span>'
+    : `<strong>${esc(fmtDate(k.joinedAt))}</strong><div class="muted small">${esc(daysBefore(k.joinedAt, r.registeredAt))} registering</div>${fields}`;
+  let how = '';
+  if (e.kind === 'pending') how = '<span class="muted small">Loads on the next sync</span>';
+  else if (e.kind === 'nokit') how = '<span class="muted small">—</span>';
+  else if (e.kind === 'untagged') how = `<span class="pill">${esc(entryLabel(e.kind))}</span>${e.later ? `<div class="muted small">First tag later: ${esc(e.later.name)} · ${esc(fmtDate(e.later.at))}</div>` : ''}`;
+  else how = `<span class="pill ${e.kind === 'this' ? 'accent' : ''}">${esc(entryLabel(e.kind))}</span><div class="small">${esc(e.tag)}</div><div class="muted small">${esc(fmtDate(e.at))}</div>`;
+  const firstReg = earlierReg
+    ? `<strong>${esc(fmtDate(earlierReg.registeredAt))}</strong> for the ${esc(fmtDate(earlierReg.webinarDate))} webinar<div class="small">${esc(utmText(earlierReg.utm))}</div>${timesBefore > 1 ? `<div class="muted small">${timesBefore} registrations before this one</div>` : ''}`
+    : '<span class="muted small">First time</span>';
+  return `<tr>
+    <td><strong>${esc(lead.name || '—')}</strong><div class="muted small">${esc(r.email)}</div></td>
+    <td>${status}</td>
+    <td>${esc(lead.revenueLevel || '')}</td>
+    <td class="ad-cell">${esc(fmtDate(r.registeredAt, true))}<div class="small">${esc(utmText(r.utm))}</div></td>
+    <td>${onList}</td>
+    <td class="ad-cell">${how}</td>
+    <td class="ad-cell">${firstReg}</td>
+  </tr>`;
+}
+
+// Organic registrants and attendees: how and when they got on the list,
+// with the full row per person behind a button.
+function originHtml(w, views, key) {
+  const organic = views.filter((v) => !v.source.ad);
+  if (!organic.length) return '';
+  for (const v of organic) v.entry = entryPoint(v);
+  const hasKit = PROGRAM_LIST.length > 0;
+  const live = organic.filter((v) => v.r.attendedLive);
+  const count = (list, f) => list.filter(f).length;
+  const cols = (f) => `<td class="num">${count(organic, f)}</td>${w.happened ? `<td class="num">${count(live, f)}</td>` : ''}<td class="num">${count(organic, (v) => f(v) && v.r.bookedForThis)}</td>`;
+  const head = `<th class="num">Registered</th>${w.happened ? '<th class="num">Live</th>' : ''}<th class="num">Booked</th>`;
+  const kinds = ENTRY_KINDS.filter((k) => organic.some((v) => v.entry.kind === k.key));
+  const buckets = [...TENURE_BUCKETS, { key: 'none', label: 'Not in Kit' }].filter((b) => organic.some((v) => (v.bucket || { key: 'none' }).key === b.key));
+  const returning = count(organic, (v) => (regHistory.get(v.r.email) || []).some((x) => x.registeredAt < v.r.registeredAt && x.webinarDate !== w.webinarDate));
+  const open = regState.originOpen.has(key);
+  const rows = open ? organic.slice().sort((a, b) => (Number(b.r.attendedLive) - Number(a.r.attendedLive)) || (Number(b.r.bookedForThis) - Number(a.r.bookedForThis)) || String(a.r.registeredAt).localeCompare(String(b.r.registeredAt))).map((v) => originRowHtml(v, w)).join('') : '';
+  return `<section class="who-booked origin">
+    <h3>Organic registrants: how and when they got on the list</h3>
+    <p class="who-headline">${organic.length} organic registrant${organic.length === 1 ? '' : 's'}${w.happened ? `, ${live.length} showed up live` : ''}. ${returning} had registered for an earlier Collective webinar.${hasKit ? '' : ' Connect Kit to see how they first got on the list.'}</p>
+    ${hasKit ? `<div class="who-grid">
+      <div class="who-box"><h4>First got on the list through</h4><div class="table-wrap"><table class="breakdown"><thead><tr><th></th>${head}</tr></thead><tbody>${kinds.map((k) => `<tr><td>${esc(k.label)}</td>${cols((v) => v.entry.kind === k.key)}</tr>`).join('')}</tbody></table></div></div>
+      <div class="who-box"><h4>On the list when they registered</h4><div class="table-wrap"><table class="breakdown"><thead><tr><th></th>${head}</tr></thead><tbody>${buckets.map((b) => `<tr><td>${esc(b.label)}</td>${cols((v) => (v.bucket || { key: 'none' }).key === b.key)}</tr>`).join('')}</tbody></table></div></div>
+    </div>` : ''}
+    <div class="lead-bar"><button type="button" data-act="origin" data-key="${key}">${open ? 'Hide the people' : `Show each person (${organic.length})`}</button></div>
+    ${open ? `<div class="table-wrap"><table class="reg-table"><thead><tr><th>Lead</th><th>This webinar</th><th>Revenue</th><th>Registered for this one</th><th>On the list since</th><th>First got on the list through</th><th>First Collective registration</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+  </section>`;
+}
+
 function dashHtml(w, views, key) {
   const n = (f) => views.filter(f).length;
   const total = views.length;
@@ -1398,6 +1511,7 @@ function dashHtml(w, views, key) {
     <div class="kpis mini">${tiles.join('')}</div>
     ${showedHtml}
     ${bookedHtml}
+    ${originHtml(w, views, key)}
     ${warn}
     <div class="lead-bar">
       <button type="button" class="primary" data-act="leads" data-key="${key}">${leadsOpen ? 'Hide leads' : `Show leads (${total})`}</button>
@@ -1407,7 +1521,7 @@ function dashHtml(w, views, key) {
   </div>`;
 }
 
-const regState = { open: new Set(), leadsOpen: new Set(), chip: new Map() };
+const regState = { open: new Set(), leadsOpen: new Set(), originOpen: new Set(), chip: new Map() };
 
 function renderRegistrants() {
   $('regKitNote').textContent = PROGRAM_LIST.length ? '' : 'Kit isn\'t connected yet, so list history and program badges are missing.';
@@ -1474,6 +1588,8 @@ $('regTree').addEventListener('click', (e) => {
     if (regState.leadsOpen.has(key)) regState.leadsOpen.delete(key); else regState.leadsOpen.add(key);
   } else if (b.dataset.act === 'chip') {
     regState.chip.set(key, b.dataset.chip);
+  } else if (b.dataset.act === 'origin') {
+    if (regState.originOpen.has(key)) regState.originOpen.delete(key); else regState.originOpen.add(key);
   }
   regState.open.add(key); regState.open.delete('!' + key);
   renderRegistrants();
