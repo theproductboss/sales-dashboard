@@ -1432,7 +1432,7 @@ function originRowHtml(v, w) {
   else if (e.kind === 'untagged') how = `<span class="pill">${esc(entryLabel(e.kind))}</span>${e.later ? `<div class="muted small">First tag later: ${esc(e.later.name)} · ${esc(fmtDate(e.later.at))}</div>` : ''}`;
   else how = `<span class="pill ${e.kind === 'this' ? 'accent' : ''}">${esc(entryLabel(e.kind))}</span><div class="small">${esc(e.tag)}</div><div class="muted small">${esc(fmtDate(e.at))}</div>`;
   const firstReg = earlierReg
-    ? `<strong>${esc(fmtDate(earlierReg.registeredAt))}</strong> for the ${esc(fmtDate(earlierReg.webinarDate))} webinar<div class="small">${esc(utmText(earlierReg.utm))}</div>${timesBefore > 1 ? `<div class="muted small">${timesBefore} registrations before this one</div>` : ''}`
+    ? `<strong>${esc(fmtDate(earlierReg.registeredAt))}</strong> for the ${esc(fmtDate(earlierReg.webinarDate))} webinar${sourceGroup(earlierReg.utm).ad ? ' <span class="pill accent">Meta ad</span>' : ''}<div class="small">${esc(utmText(earlierReg.utm))}</div>${timesBefore > 1 ? `<div class="muted small">${timesBefore} registrations before this one</div>` : ''}`
     : '<span class="muted small">First time</span>';
   return `<tr>
     <td><strong>${esc(lead.name || '—')}</strong><div class="muted small">${esc(r.email)}</div></td>
@@ -1459,11 +1459,14 @@ function originHtml(w, views, key) {
   const kinds = ENTRY_KINDS.filter((k) => organic.some((v) => v.entry.kind === k.key));
   const buckets = [...TENURE_BUCKETS, { key: 'none', label: 'Not in Kit' }].filter((b) => organic.some((v) => (v.bucket || { key: 'none' }).key === b.key));
   const returning = count(organic, (v) => (regHistory.get(v.r.email) || []).some((x) => x.registeredAt < v.r.registeredAt && x.webinarDate !== w.webinarDate));
+  // Organic this time, but their first-ever Collective registration came from a Meta ad.
+  const firstFromAd = organic.filter((v) => { const f = (regHistory.get(v.r.email) || [])[0]; return f && f.registeredAt < v.r.registeredAt && sourceGroup(f.utm).ad; });
+  const liveFromAd = firstFromAd.filter((v) => v.r.attendedLive).length;
   const open = regState.originOpen.has(key);
   const rows = open ? organic.slice().sort((a, b) => (Number(b.r.attendedLive) - Number(a.r.attendedLive)) || (Number(b.r.bookedForThis) - Number(a.r.bookedForThis)) || String(a.r.registeredAt).localeCompare(String(b.r.registeredAt))).map((v) => originRowHtml(v, w)).join('') : '';
   return `<section class="who-booked origin">
     <h3>Organic registrants: how and when they got on the list</h3>
-    <p class="who-headline">${organic.length} organic registrant${organic.length === 1 ? '' : 's'}${w.happened ? `, ${live.length} showed up live` : ''}. ${returning} had registered for an earlier Collective webinar.${hasKit ? '' : ' Connect Kit to see how they first got on the list.'}</p>
+    <p class="who-headline">${organic.length} organic registrant${organic.length === 1 ? '' : 's'}${w.happened ? `, ${live.length} showed up live` : ''}. ${returning} had registered for an earlier Collective webinar${firstFromAd.length ? `, and <strong>${firstFromAd.length}</strong>${w.happened ? ` (${liveFromAd} live)` : ''} first came to one from a Meta ad` : ''}.${hasKit ? '' : ' Connect Kit to see how they first got on the list.'}</p>
     ${hasKit ? `<div class="who-grid">
       <div class="who-box"><h4>First got on the list through</h4><div class="table-wrap"><table class="breakdown"><thead><tr><th></th>${head}</tr></thead><tbody>${kinds.map((k) => `<tr><td>${esc(k.label)}</td>${cols((v) => v.entry.kind === k.key)}</tr>`).join('')}</tbody></table></div></div>
       <div class="who-box"><h4>On the list when they registered</h4><div class="table-wrap"><table class="breakdown"><thead><tr><th></th>${head}</tr></thead><tbody>${buckets.map((b) => `<tr><td>${esc(b.label)}</td>${cols((v) => (v.bucket || { key: 'none' }).key === b.key)}</tr>`).join('')}</tbody></table></div></div>
