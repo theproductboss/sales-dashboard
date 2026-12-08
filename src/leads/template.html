@@ -976,16 +976,20 @@ function renderBestCallout() {
 }
 
 function renderWebinarTable() {
-  const head = `<thead><tr><th>Webinar</th><th class="num">Registered</th><th class="num">Live</th><th class="num" title="Attended live ÷ registered">Show %</th>
+  const head = `<thead><tr><th>Webinar</th><th class="num">Registered</th><th class="num" title="Registrations that didn't come from a Meta ad (email, Instagram, no UTM, other) ÷ registered">Organic registered %</th><th class="num">Live</th><th class="num" title="Attended live ÷ registered">Show %</th>
     <th class="num" title="Most people in the room at once (rebuilt from join and watch times)">Peak</th><th class="num">Avg watched</th>
     <th class="num">Booked</th><th class="num" title="Booked ÷ live attendees">Book %</th><th class="num" title="$25K+ live attendees who booked">$25K+ book %</th>
     <th class="num" title="$25K+ ranges where over 20% of live attendees booked">Ranges over 20%</th></tr></thead>`;
   const rows = WEBINARS.map((w) => {
     const upcoming = !w.happened;
     const flag = w === best ? ' <span class="pill good">Best booking day</span>' : '';
+    // Organic = every registration not from a Meta ad, as in Registrants by webinar.
+    const regs = w.registrants || [];
+    const organic = regs.filter((r) => !sourceGroup(r.utm || {}).ad).length;
+    const organicCell = `<td class="num">${regs.length ? `${pct(organic, regs.length)} <span class="muted small">${organic}</span>` : '—'}</td>`;
     const cells = upcoming
-      ? `<td class="num">${w.registered}</td><td class="num" colspan="8"><span class="pill accent">upcoming</span></td>`
-      : `<td class="num">${w.registered}</td><td class="num">${w.attended}</td>
+      ? `<td class="num">${w.registered}</td>${organicCell}<td class="num" colspan="8"><span class="pill accent">upcoming</span></td>`
+      : `<td class="num">${w.registered}</td>${organicCell}<td class="num">${w.attended}</td>
         <td class="num ${w.showRate >= goalPct ? 'goal-yes' : 'goal-no'}">${pctOrDash(w.showRate)}</td>
         <td class="num">${w.moments ? `${w.moments.peak} <span class="muted small">at ${clock(w, w.moments.peakMinute)}</span>` : '—'}</td>
         <td class="num">${w.avgMinutesWatched !== null ? w.avgMinutesWatched + ' min' : '—'}</td>
@@ -994,7 +998,7 @@ function renderWebinarTable() {
         <td class="num">${w.goal.of ? `<span class="${w.goal.met === w.goal.of ? 'goal-yes' : ''}">${w.goal.met} of ${w.goal.of}</span>` : '—'}</td>`;
     return `<tr data-date="${w.date}" class="${w.date === wstate.selected ? 'selected' : ''}"><td>${esc(wDay(w))}${flag}</td>${cells}</tr>`;
   }).join('');
-  $('webinarTable').innerHTML = head + '<tbody>' + (rows || '<tr><td colspan="10" class="muted">No webinars yet.</td></tr>') + '</tbody>';
+  $('webinarTable').innerHTML = head + '<tbody>' + (rows || '<tr><td colspan="11" class="muted">No webinars yet.</td></tr>') + '</tbody>';
 }
 
 function renderSession() {
