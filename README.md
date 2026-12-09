@@ -193,6 +193,14 @@ level on the row to override the match. Needs `SLACK_BOT_TOKEN` and
 `WEBINARJAM_API_KEY` on the service (optional `CALLS_BOOKED_CHANNEL_ID`,
 `WEBINARJAM_NAME_INCLUDES`); without them the panel stays empty.
 
+### New Students tab
+
+Every call marked WIN with a call date in the last 30, 60 or 90 days (chips at
+the top), newest first, with closer, call date, source, revenue level,
+revenue, cash, deposit, bonuses promised and notes, an "Open row" jump into
+the tracker, summary tiles (count by closer, revenue, cash, average deal
+size, per-30-day run rate) and a CSV export.
+
 ### Cheat Sheet tab
 
 A team-editable page of links closers need on a call (payment links first:

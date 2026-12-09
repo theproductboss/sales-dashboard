@@ -174,6 +174,11 @@ td button.jump:hover { text-decoration-style: solid; }
 #sources td.share { color: var(--muted); }
 .col-src { width: 10%; } .col-rev { width: 10%; }
 table.grid select.auto { color: var(--muted); font-style: italic; }
+#student-window { margin: 0; }
+#students .kpis { margin: 4px 0 16px; }
+#students table td.wrap { white-space: normal; min-width: 18ch; max-width: 32ch; }
+#students td.lead b { font-weight: 600; }
+#students td.lead .sub { display: block; font-size: 12px; color: var(--muted); }
 .wkblock.flash { background: var(--blush); box-shadow: 0 0 0 8px var(--blush); }
 table.grid tr.flash td { background: var(--blush); }
 td button.jump.open { font-size: 13px; }
@@ -274,6 +279,7 @@ footer.defs b { color: var(--ink); }
     <button type="button" data-v="dashboard" aria-pressed="true">Closer Dashboard</button>
     <button type="button" data-v="tracker" aria-pressed="false">Closer Tracker</button>
     <button type="button" data-v="reviews" aria-pressed="false">Call Reviews <span class="n" id="views-n"></span></button>
+    <button type="button" data-v="students" aria-pressed="false">New Students</button>
     <button type="button" data-v="cheat" aria-pressed="false">Cheat Sheet</button>
   </nav>
 
@@ -333,6 +339,15 @@ footer.defs b { color: var(--ink); }
   </section>
 
   <section class="cards" id="cards" aria-label="Scorecards" data-views="dashboard"></section>
+
+  <section class="panel" id="students" data-views="students" hidden>
+    <div class="panel-head">
+      <div><p class="eyebrow">Wins</p><h2>New Students</h2><p class="status-line" id="students-sub"></p></div>
+      <div class="srcctl"><div class="tabs months" id="student-window" role="tablist" aria-label="Window"><button type="button" role="tab" data-d="30" aria-selected="true">Last 30 days</button><button type="button" role="tab" data-d="60" aria-selected="false">Last 60 days</button><button type="button" role="tab" data-d="90" aria-selected="false">Last 90 days</button></div><button type="button" class="btn" id="students-csv">Export CSV</button></div>
+    </div>
+    <div class="kpis" id="student-kpis"></div>
+    <div id="students-body"></div>
+  </section>
 
   <section class="panel" id="cheat" data-views="cheat" hidden>
     <div class="panel-head">
@@ -407,7 +422,7 @@ let canWrite = null;          // null = unknown, true/false
 let db = null, userApi = null;
 let reviews = [];             // call reviews pulled from the Notion "Sales Calls" board
 let links = [];               // cheat-sheet links, editable by the team
-const VIEWS = ["dashboard", "tracker", "reviews", "cheat"];
+const VIEWS = ["dashboard", "tracker", "reviews", "students", "cheat"];
 const state = { period: "month", anchor: todayStr(), closer: "all", tab: "Jill", view: "dashboard", tmonth: todayStr().slice(0, 7) };
 try { const s = JSON.parse(localStorage.getItem("ct.view") || "{}"); if (s.period) state.period = s.period; if (s.closer) state.closer = s.closer; if (s.tab) state.tab = s.tab; if (s.tmonth) state.tmonth = s.tmonth; } catch (e) {}
 const hashView = () => VIEWS.find(v => "#" + v === location.hash);
@@ -499,7 +514,7 @@ const closerColor = name => { const c = settings.closers.find(c => c.name === na
 const visibleClosers = () => state.closer === "all" ? settings.closers.map(c => c.name) : [state.closer];
 
 // ---------- render ----------
-function render() { renderTop(); renderTracker(false); if (searchBox.value.trim()) renderSearch(); renderCheat(); }
+function render() { renderTop(); renderTracker(false); if (searchBox.value.trim()) renderSearch(); renderCheat(); renderStudents(); }
 function applyView() {
   for (const el of document.querySelectorAll("[data-views]")) el.hidden = !el.dataset.views.split(" ").includes(state.view);
   for (const b of $("#views").children) b.setAttribute("aria-pressed", b.dataset.v === state.view);
@@ -789,6 +804,37 @@ $("#cards").addEventListener("click", e => {
   try { history.replaceState(null, "", "#tracker"); } catch (err) {}
   renderTop(); renderTracker(true);
 });
+// ---------- New Students: every win in the last 30 / 60 / 90 days ----------
+let studentDays = 30;
+const winsSince = days => { const from = iso(new Date(parse(todayStr()).getTime() - (days - 1) * 86400000)); return calls.filter(r => r.status === "WIN" && r.date >= from && r.date <= todayStr()).sort((a, b) => a.date < b.date ? 1 : -1); };
+function renderStudents() {
+  for (const b of $("#student-window").children) b.setAttribute("aria-selected", +b.dataset.d === studentDays);
+  const wins = winsSince(studentDays), m = metrics(wins);
+  const byCloser = {}; for (const w of wins) (byCloser[w.closer] ||= []).push(w);
+  $("#students-sub").textContent = `Everyone marked WIN with a call date in the last ${studentDays} days (${shortDate(iso(new Date(parse(todayStr()).getTime() - (studentDays - 1) * 86400000)))} – ${shortDate(todayStr())}).`;
+  $("#student-kpis").innerHTML = [["New students", wins.length, settings.closers.map(c => byCloser[c.name] ? `<span><span class="closer-dot" style="background:${closerColor(c.name)}"></span>${esc(c.name)} ${byCloser[c.name].length}</span>` : "").filter(Boolean).join(" ") || "none yet"],
+    ["Revenue generated", fmtMoney(m.revenue), m.winsUnpriced ? `${m.winsUnpriced} win${m.winsUnpriced === 1 ? "" : "s"} with no revenue entered` : `${m.winsPriced} priced win${m.winsPriced === 1 ? "" : "s"}`],
+    ["Cash collected", fmtMoney(m.cash), m.revenue ? `${fmtPct(m.cash / m.revenue)} of revenue` : ""],
+    ["Average deal size", m.avgDeal != null ? fmtMoney(m.avgDeal) : "—", "revenue ÷ priced wins"],
+    [`Per 30 days`, (wins.length / (studentDays / 30)).toFixed(1).replace(/\.0$/, ""), "run rate over this window"]]
+    .map(([k, v, d]) => `<div class="kpi"><p class="eyebrow">${k}</p><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+  $("#students-body").innerHTML = wins.length ? `<div class="tablewrap"><table><thead><tr><th>Student</th><th>Closer</th><th>Call date</th><th>Source</th><th>Revenue level</th><th>Revenue</th><th>Cash</th><th>Deposit</th><th>Bonuses promised</th><th>Notes</th><th></th></tr></thead><tbody>` +
+    wins.map(r => { const w = weekFor(r); return `<tr><td class="lead"><b>${esc(r.lead)}</b>${r.email || r.attr?.email ? `<span class="sub">${esc(r.email || r.attr.email)}</span>` : ""}</td><td style="text-align:left"><span class="closer-dot" style="background:${closerColor(r.closer)}"></span>${esc(r.closer)}</td><td>${shortDate(r.date)}</td><td style="text-align:left">${esc(srcOf(r) || "—")}</td><td style="text-align:left">${esc(revOf(r) || "—")}</td><td>${r.revenue ? fmtMoney(r.revenue) : "—"}</td><td>${r.cash ? fmtMoney(r.cash) : "—"}</td><td>${r.deposit ? "Yes" : "—"}</td><td class="wrap" style="text-align:left">${esc(r.bonuses || "—")}</td><td class="wrap" style="text-align:left">${esc(r.memo || r.notes || "—")}</td><td><button type="button" class="jump open" data-closer="${esc(r.closer)}" data-from="${w.from}" data-to="${w.to}" data-id="${esc(r.id)}">Open row →</button></td></tr>`; }).join("") +
+    `</tbody></table></div>` : `<div class="empty">No wins in the last ${studentDays} days.</div>`;
+}
+for (const b of $("#student-window").children) b.onclick = () => { studentDays = +b.dataset.d; renderStudents(); };
+$("#students-body").addEventListener("click", e => {
+  const b = e.target.closest("button.jump"); if (!b) return;
+  state.tab = b.dataset.closer; state.tmonth = b.dataset.from.slice(0, 7); state.view = "tracker"; state.jumpTo = { from: b.dataset.from, to: b.dataset.to, id: b.dataset.id };
+  try { history.replaceState(null, "", "#tracker"); } catch (err) {}
+  renderTop(); renderTracker(true);
+});
+$("#students-csv").onclick = () => {
+  const wins = winsSince(studentDays), q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [["Student", "Email", "Closer", "Call date", "Source", "Revenue level", "Revenue", "Cash", "Deposit", "Bonuses promised", "Notes", "Next steps"],
+    ...wins.map(r => [r.lead, r.email || r.attr?.email || "", r.closer, r.date, srcOf(r), revOf(r), r.revenue || 0, r.cash || 0, r.deposit ? "Yes" : "No", r.bonuses || "", r.memo || "", r.notes || ""])];
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(",")).join("\n")], { type: "text/csv" })); a.download = `new-students-last-${studentDays}-days.csv`; a.click(); URL.revokeObjectURL(a.href);
+};
 // ---------- Cheat Sheet: team-editable links ----------
 const linkForm = $("#link-form"), cheatBody = $("#cheat-body");
 function renderCheat() {
