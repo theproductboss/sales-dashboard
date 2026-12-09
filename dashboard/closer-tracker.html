@@ -176,7 +176,7 @@ td button.jump:hover { text-decoration-style: solid; }
 table.grid select.auto { color: var(--muted); font-style: italic; }
 #student-window { margin: 0; }
 #students .kpis { margin: 4px 0 16px; }
-#students table td.wrap { white-space: normal; min-width: 18ch; max-width: 32ch; }
+#students table td.wrapcell { white-space: normal; min-width: 18ch; max-width: 32ch; }
 #students td.lead b { font-weight: 600; }
 #students td.lead .sub { display: block; font-size: 12px; color: var(--muted); }
 .wkblock.flash { background: var(--blush); box-shadow: 0 0 0 8px var(--blush); }
@@ -819,7 +819,7 @@ function renderStudents() {
     [`Per 30 days`, (wins.length / (studentDays / 30)).toFixed(1).replace(/\.0$/, ""), "run rate over this window"]]
     .map(([k, v, d]) => `<div class="kpi"><p class="eyebrow">${k}</p><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
   $("#students-body").innerHTML = wins.length ? `<div class="tablewrap"><table><thead><tr><th>Student</th><th>Closer</th><th>Call date</th><th>Source</th><th>Revenue level</th><th>Revenue</th><th>Cash</th><th>Deposit</th><th>Bonuses promised</th><th>Notes</th><th></th></tr></thead><tbody>` +
-    wins.map(r => { const w = weekFor(r); return `<tr><td class="lead"><b>${esc(r.lead)}</b>${r.email || r.attr?.email ? `<span class="sub">${esc(r.email || r.attr.email)}</span>` : ""}</td><td style="text-align:left"><span class="closer-dot" style="background:${closerColor(r.closer)}"></span>${esc(r.closer)}</td><td>${shortDate(r.date)}</td><td style="text-align:left">${esc(srcOf(r) || "—")}</td><td style="text-align:left">${esc(revOf(r) || "—")}</td><td>${r.revenue ? fmtMoney(r.revenue) : "—"}</td><td>${r.cash ? fmtMoney(r.cash) : "—"}</td><td>${r.deposit ? "Yes" : "—"}</td><td class="wrap" style="text-align:left">${esc(r.bonuses || "—")}</td><td class="wrap" style="text-align:left">${esc(r.memo || r.notes || "—")}</td><td><button type="button" class="jump open" data-closer="${esc(r.closer)}" data-from="${w.from}" data-to="${w.to}" data-id="${esc(r.id)}">Open row →</button></td></tr>`; }).join("") +
+    wins.map(r => { const w = weekFor(r); return `<tr><td class="lead"><b>${esc(r.lead)}</b>${r.email || r.attr?.email ? `<span class="sub">${esc(r.email || r.attr.email)}</span>` : ""}</td><td style="text-align:left"><span class="closer-dot" style="background:${closerColor(r.closer)}"></span>${esc(r.closer)}</td><td>${shortDate(r.date)}</td><td style="text-align:left">${esc(srcOf(r) || "—")}</td><td style="text-align:left">${esc(revOf(r) || "—")}</td><td>${r.revenue ? fmtMoney(r.revenue) : "—"}</td><td>${r.cash ? fmtMoney(r.cash) : "—"}</td><td>${r.deposit ? "Yes" : "—"}</td><td class="wrapcell" style="text-align:left">${esc(r.bonuses || "—")}</td><td class="wrapcell" style="text-align:left">${esc(r.memo || r.notes || "—")}</td><td><button type="button" class="jump open" data-closer="${esc(r.closer)}" data-from="${w.from}" data-to="${w.to}" data-id="${esc(r.id)}">Open row →</button></td></tr>`; }).join("") +
     `</tbody></table></div>` : `<div class="empty">No wins in the last ${studentDays} days.</div>`;
 }
 for (const b of $("#student-window").children) b.onclick = () => { studentDays = +b.dataset.d; renderStudents(); };
