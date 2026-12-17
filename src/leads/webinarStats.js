@@ -97,6 +97,10 @@ function buildWebinarStats(registrations, bookings, { slackPosts = {}, notes = {
     const happened = start <= now.getTime();
     const bookedInWindow = (email) =>
       (bookingsByEmail.get(email) || []).some((t) => t >= start - BOOKING_WINDOW.beforeMs && t <= start + BOOKING_WINDOW.afterMs);
+    const bookedAtInWindow = (email) => {
+      const t = (bookingsByEmail.get(email) || []).filter((x) => x >= start - BOOKING_WINDOW.beforeMs && x <= start + BOOKING_WINDOW.afterMs).sort((a, b) => a - b)[0];
+      return t === undefined ? undefined : new Date(t).toISOString();
+    };
 
     const attendees = people.filter((p) => p.attendedLive);
     const rows = [...REVENUE_RANGES, UNKNOWN_RANGE].map((range) => {
@@ -164,6 +168,8 @@ function buildWebinarStats(registrations, bookings, { slackPosts = {}, notes = {
         attendedLive: p.attendedLive,
         minutesWatched: p.attendedLive ? Math.round(p.watchedLiveSec / 60) : 0,
         bookedForThis: bookedInWindow(p.email),
+        bookedAt: bookedAtInWindow(p.email),
+        attendedReplay: p.attendedReplay || undefined,
         utm: Object.fromEntries(Object.entries(p.utm || {}).filter(([, v]) => v)),
       })),
       slack: slackPosts[day] || null,

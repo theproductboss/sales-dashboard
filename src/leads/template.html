@@ -357,6 +357,16 @@
       <div class="table-wrap"><table id="webinarTable"></table></div>
     </section>
 
+    <section class="card" id="patternsCard">
+      <div class="toolbar">
+        <h2>Patterns across webinars</h2>
+        <label class="muted small">Webinars from
+          <select id="patternsRange"><option value="30">the last 30 days</option><option value="90" selected>the last 90 days</option><option value="365">the last year</option><option value="all">all time</option></select>
+        </label>
+      </div>
+      <div id="patternsBody"></div>
+    </section>
+
     <section class="card" id="sessionCard">
       <div class="toolbar">
         <h2 id="sessionTitle">Webinar</h2>
@@ -1122,6 +1132,7 @@ function renderCurve(w, cmp) {
 function renderWebinars() {
   renderBestCallout();
   renderWebinarTable();
+  renderPatterns();
   renderSession();
 }
 
@@ -1598,6 +1609,165 @@ $('regTree').addEventListener('click', (e) => {
   renderRegistrants();
 });
 ['regQ', 'regShow'].forEach((id) => $(id).addEventListener('input', () => { regState.open.clear(); regState.leadsOpen.clear(); renderRegistrants(); }));
+
+// ---- Patterns across webinars (Webinar performance tab) ----
+// Every registration for a webinar that has happened, judged as of that
+// registration, so the same person counts once per webinar they signed up for.
+const HOUR_MS = 3600000;
+const regsByEmail = new Map();
+for (const w of WEBINARS) for (const r of w.registrants || []) {
+  if (!regsByEmail.has(r.email)) regsByEmail.set(r.email, []);
+  regsByEmail.get(r.email).push({ r, w });
+}
+
+// A payment counts once, for the last webinar they'd been to (or registered
+// for) before paying, so repeat registrants aren't counted as buyers twice.
+const paidFor = new Map();
+for (const l of DATA.leads) {
+  if (!l.paid || !l.paidAt) continue;
+  const before = (regsByEmail.get(l.email) || []).filter((x) => x.w.webinarDate <= l.paidAt || x.r.registeredAt <= l.paidAt)
+    .sort((a, b) => String(a.w.webinarDate).localeCompare(String(b.w.webinarDate)));
+  const pick = before.filter((x) => x.w.webinarDate <= l.paidAt).pop() || before.pop();
+  if (pick) paidFor.set(l.email, pick.w.date);
+}
+
+function patternView(r, w) {
+  const v = regView(r);
+  const history = (regsByEmail.get(r.email) || []).filter((x) => x.w.date !== w.date && x.r.registeredAt < r.registeredAt);
+  const liveBefore = Math.max(history.filter((x) => x.r.attendedLive && x.w.webinarDate < r.registeredAt).length, v.pastWebinars);
+  const daysOnList = v.k && v.k.joinedAt ? (new Date(r.registeredAt) - new Date(v.k.joinedAt)) / DAY_MS : null;
+  const isNew = daysOnList === null ? history.length === 0 : daysOnList < 14;
+  let warmth;
+  if (v.programs.length || liveBefore > 0 || (daysOnList !== null && daysOnList >= 91)) warmth = 'warm';
+  else if (isNew && !history.length) warmth = v.source.ad ? 'cold-ad' : 'new-organic';
+  else warmth = 'between';
+  const paid = paidFor.get(r.email) === w.date;
+  const lead = v.lead;
+  return {
+    ...v, w, history, liveBefore, warmth, isNew,
+    paid, cash: paid ? lead.paidAmount || 0 : 0,
+    hoursEarly: (new Date(w.webinarDate) - new Date(r.registeredAt)) / HOUR_MS,
+    day: weekdayOf(w),
+    hi: revLevelOf(lead.revenueLevel).hi,
+  };
+}
+
+const weekdayOf = (w) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long' }).format(new Date(w.webinarDate));
+const patState = { range: '90' };
+
+function patternRows(groups) {
+  const head = `<thead><tr><th></th><th class="num">Registered</th><th class="num">Live</th><th class="num" title="Live ÷ registered">Show %</th><th class="num">Booked</th><th class="num" title="Booked ÷ live">Book %</th><th class="num">Paid</th><th class="num">Cash</th></tr></thead>`;
+  const body = groups.filter((g) => g.list.length).map((g) => {
+    const live = g.list.filter((v) => v.r.attendedLive), booked = g.list.filter((v) => v.r.bookedForThis);
+    const bookedLive = live.filter((v) => v.r.bookedForThis).length;
+    const paid = g.list.filter((v) => v.paid);
+    return `<tr><td>${g.label}${g.note ? `<div class="muted small">${g.note}</div>` : ''}</td><td class="num">${g.list.length}</td><td class="num">${live.length}</td><td class="num"><strong>${pct(live.length, g.list.length)}</strong></td><td class="num">${booked.length}</td><td class="num"><strong>${live.length ? pct(bookedLive, live.length) : '—'}</strong></td><td class="num">${paid.length}</td><td class="num">${paid.length ? money(paid.reduce((s, v) => s + v.cash, 0)) : ''}</td></tr>`;
+  }).join('');
+  return `<div class="table-wrap"><table class="breakdown">${head}<tbody>${body}</tbody></table></div>`;
+}
+
+const median = (xs) => { const s = xs.filter((x) => x !== null && !Number.isNaN(x)).sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
+const daysText = (d) => d === null ? '—' : d < 1 ? `${Math.round(d * 24)} hr` : `${Math.round(d * 10) / 10} day${Math.round(d) === 1 ? '' : 's'}`;
+
+function bucketTable(title, items, buckets, value) {
+  const vals = items.map(value).filter((x) => x !== null);
+  const rows = buckets.map((b) => ({ b, n: vals.filter((x) => x >= b.min && x < b.max).length })).filter((x) => x.n);
+  const max = Math.max(1, ...rows.map((x) => x.n));
+  return `<div class="who-box"><h4>${title}</h4><p class="small">Median <strong>${daysText(median(vals))}</strong> · ${vals.length} people</p>
+    <div class="table-wrap"><table class="breakdown rev-table"><tbody>${rows.map(({ b, n }) => `<tr><td class="rev-label">${b.label}</td><td class="bar-col"><div class="bar" style="width:${(n / max) * 100}%"><div class="bar-book" style="width:100%"></div></div></td><td class="num">${n} <span class="muted small">${pct(n, vals.length)}</span></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+function renderPatterns() {
+  const days = patState.range === 'all' ? Infinity : Number(patState.range);
+  const cutoff = Date.now() - days * DAY_MS;
+  const ws = WEBINARS.filter((w) => w.happened && new Date(w.webinarDate).getTime() >= cutoff);
+  const all = ws.flatMap((w) => (w.registrants || []).map((r) => patternView(r, w)));
+  const hasKit = PROGRAM_LIST.length > 0;
+  if (!all.length) { $('patternsBody').innerHTML = '<p class="muted">No webinars in this range.</p>'; return; }
+
+  // 1. Day of the week.
+  const DAY_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const dayNames = DAY_ORDER.filter((d) => ws.some((w) => weekdayOf(w) === d));
+  const byDay = dayNames.map((d) => ({ label: `<strong>${d}</strong>`, note: `${ws.filter((w) => weekdayOf(w) === d).length} webinars`, list: all.filter((v) => v.day === d) }));
+  const mixHead = `<thead><tr><th></th><th class="num">From ads</th><th class="num" title="Of registrants who gave a revenue level">$25K+</th>${hasKit ? '<th class="num">New to the list</th>' : ''}<th class="num">Warm</th><th class="num">Came live before</th><th class="num" title="Median time between registering and the webinar">Registered ahead</th></tr></thead>`;
+  const mix = byDay.map((g) => {
+    const l = g.list, gave = l.filter((v) => revLevelOf(v.lead.revenueLevel).key !== 'none');
+    return `<tr><td>${g.label}</td><td class="num">${pct(l.filter((v) => v.source.ad).length, l.length)}</td><td class="num">${pct(gave.filter((v) => v.hi).length, gave.length)}</td>${hasKit ? `<td class="num">${pct(l.filter((v) => v.bucket && v.bucket.key === 'new').length, l.length)}</td>` : ''}<td class="num">${pct(l.filter((v) => v.warmth === 'warm').length, l.length)}</td><td class="num">${pct(l.filter((v) => v.liveBefore > 0).length, l.length)}</td><td class="num">${daysText(median(l.map((v) => v.hoursEarly / 24)))}</td></tr>`;
+  }).join('');
+
+  // 2. How early they registered.
+  const early = [
+    { label: 'Under 24 hours before', min: -Infinity, max: 24 },
+    { label: '1–2 days before', min: 24, max: 72 },
+    { label: '3–7 days before', min: 72, max: 192 },
+    { label: '8+ days before', min: 192, max: Infinity },
+  ].map((b) => ({ label: b.label, list: all.filter((v) => v.hoursEarly >= b.min && v.hoursEarly < b.max) }));
+
+  // 3. Warm vs cold.
+  const warmth = [
+    { key: 'warm', label: '<strong>Warm</strong>', note: hasKit ? 'Past buyer, came live before, or on the list 3+ months' : 'Past buyer or came live before' },
+    { key: 'between', label: 'In between', note: 'Not new, not warm yet' },
+    { key: 'new-organic', label: 'New, organic', note: 'New to the list, first registration, not from an ad' },
+    { key: 'cold-ad', label: '<strong>Cold</strong>', note: 'New to the list, first registration, from a Meta ad' },
+  ].map((g) => ({ ...g, list: all.filter((v) => v.warmth === g.key) }));
+
+  // 4. First time vs repeat.
+  const repeat = [
+    { label: 'First time registering', list: all.filter((v) => !v.history.length && !v.liveBefore) },
+    { label: 'Registered before, never came live', list: all.filter((v) => (v.history.length || v.pastWebinars) && !v.liveBefore) },
+    { label: 'Came live once before', list: all.filter((v) => v.liveBefore === 1) },
+    { label: 'Came live 2+ times before', list: all.filter((v) => v.liveBefore >= 2) },
+  ];
+
+  // 5. Replay and timing.
+  const noShows = all.filter((v) => !v.r.attendedLive);
+  const replay = noShows.filter((v) => v.r.attendedReplay);
+  const bookedViews = all.filter((v) => v.r.bookedAt);
+  const paidViews = all.filter((v) => v.paid && v.lead.paidAt);
+  const timing = `<div class="who-grid">
+    ${bucketTable('Webinar start → booked a call', bookedViews, [
+      { label: 'Before it started', min: -Infinity, max: 0 },
+      { label: 'During the webinar', min: 0, max: 2 / 24 },
+      { label: '2–6 hours after', min: 2 / 24, max: 6 / 24 },
+      { label: 'Next day', min: 6 / 24, max: 1.5 },
+      { label: '1.5–2 days after', min: 1.5, max: Infinity },
+    ], (v) => (new Date(v.r.bookedAt) - new Date(v.w.webinarDate)) / DAY_MS)}
+    ${bucketTable('Booked a call → paid', paidViews.filter((v) => v.lead.bookedAt), [
+      { label: 'Same day', min: -Infinity, max: 1 },
+      { label: '1–3 days', min: 1, max: 4 },
+      { label: '4–7 days', min: 4, max: 8 },
+      { label: '8–30 days', min: 8, max: 31 },
+      { label: 'Over 30 days', min: 31, max: Infinity },
+    ], (v) => (new Date(v.lead.paidAt) - new Date(v.lead.bookedAt)) / DAY_MS)}
+    ${bucketTable('First registration → paid', paidViews, [
+      { label: 'Within a week', min: -Infinity, max: 8 },
+      { label: '1–4 weeks', min: 8, max: 29 },
+      { label: '1–3 months', min: 29, max: 92 },
+      { label: '3+ months', min: 92, max: Infinity },
+    ], (v) => (new Date(v.lead.paidAt) - new Date(v.lead.registeredAt)) / DAY_MS)}
+  </div>`;
+  const replayByWebinar = ws.map((w) => { const ns = (w.registrants || []).filter((r) => !r.attendedLive); return { w, n: ns.length, rep: ns.filter((r) => r.attendedReplay).length }; }).filter((x) => x.n);
+  const replayBooked = replay.filter((v) => v.r.bookedForThis).length;
+
+  $('patternsBody').innerHTML = `
+    <p class="muted small">${ws.length} webinars · ${all.length} registrations. Each registration is judged as of when they signed up. Payments count once, for the last webinar before they paid.</p>
+    <h3>Monday vs Wednesday</h3>
+    ${patternRows(byDay)}
+    <h4>Who signs up each day</h4>
+    <div class="table-wrap"><table class="breakdown">${mixHead}<tbody>${mix}</tbody></table></div>
+    <h3>Early vs last-minute registrants</h3>
+    ${patternRows(early)}
+    <h3>Warm vs cold</h3>
+    ${patternRows(warmth)}
+    <h3>First-time vs repeat attendees</h3>
+    ${patternRows(repeat)}
+    <h3>Replays</h3>
+    <p class="small"><strong>${pct(replay.length, noShows.length)}</strong> of no-shows watched the replay (${replay.length} of ${noShows.length}); ${replayBooked} of them booked a call within 48 hours.</p>
+    <div class="table-wrap"><table class="breakdown"><thead><tr><th>Webinar</th><th class="num">No-shows</th><th class="num">Watched replay</th><th class="num">Replay %</th></tr></thead><tbody>${replayByWebinar.map((x) => `<tr><td>${esc(wDay(x.w))}</td><td class="num">${x.n}</td><td class="num">${x.rep}</td><td class="num"><strong>${pct(x.rep, x.n)}</strong></td></tr>`).join('')}</tbody></table></div>
+    <h3>How long it takes</h3>
+    ${timing}`;
+}
+$('patternsRange').addEventListener('input', () => { patState.range = $('patternsRange').value; renderPatterns(); });
 
 
 // ---- Today & weekly tab ----

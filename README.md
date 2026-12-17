@@ -252,6 +252,29 @@ attendees in every $25K+ range booking a call**. Click a webinar for:
   with the private page like `email-aliases.json`:
   `{ "2026-11-09": { "summary": "...", "points": ["..."], "source": "..." } }`
 
+**Patterns across webinars** (same tab; last 30 days, 90 days, year or all
+time) compares registered → live → booked → paid, with show and book rates,
+across groups of registrations:
+
+- **Monday vs Wednesday** (any weekday the webinars ran), plus who signs up
+  each day: share from ads, $25K+, new to the list, warm, came live before,
+  and how far ahead they registered
+- **Early vs last-minute registrants:** under 24 hours, 1–2 days, 3–7 days or
+  8+ days before the webinar
+- **Warm vs cold**, judged as of each registration. Warm: a past buyer, came
+  live to an earlier webinar, or on the Kit list 3+ months. Cold: new to the
+  list (under 2 weeks), first registration, from a Meta ad. New organic and
+  in-between people are shown separately
+- **First-time vs repeat attendees:** first registration, registered before
+  but never came live, came live once, came live 2+ times
+- **Replays:** share of no-shows who watched the replay, per webinar, and how
+  many of them booked
+- **How long it takes:** webinar start → booking, booking → payment, and
+  first registration → payment, with medians
+
+Each payment counts once, for the last webinar the person had been to before
+paying, so repeat registrants aren't counted as buyers twice.
+
 WebinarJam's API has no chat or transcript, so those come from WebinarJam's
 own export and the replay, and get summarized into the notes file.
 
