@@ -235,6 +235,11 @@ period's leads.
 
 ### Webinar performance tab
 
+A booking counts for a webinar when it comes in on the webinar or right
+after it: from the start until Joelle posts her stats in
+`#collective-webinars` (or 3 hours after the start if there's no post), so the
+Booked number matches hers. Calls booked later are separate.
+
 A second tab compares every Collective webinar: registered, live, show rate,
 peak attendance and when it hit, average minutes watched, calls booked, and
 the booking rate by revenue range against the goal of **over 20% of live
@@ -330,8 +335,8 @@ doesn't match a registration, each refresh tries, in order:
    match exactly one lead's registration, it goes to that lead. First names
    alone never match, and neither do names two leads share.
 
-Bookings get one more check, per webinar: a booking made from 1 hour before
-a webinar to 48 hours after, under an email that didn't register for it, goes
+Bookings get one more check, per webinar: a booking made from the start of
+a webinar to a day after, under an email that didn't register for it, goes
 to the one live attendee of that webinar with the same first name, if the
 last name agrees, they booked while the webinar was on, or the first name is
 in the booking email. This catches people who registered with a personal

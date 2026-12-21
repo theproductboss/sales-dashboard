@@ -62,7 +62,7 @@ function matchItems(items, { aliases, leadEmails, nameIndex, threadEmails = new 
 
 // The live webinar runs about two hours; allow a little over.
 const LIVE_MS = 3 * 60 * 60 * 1000;
-const SESSION_WINDOW = { beforeMs: 60 * 60 * 1000, afterMs: 2 * 24 * 60 * 60 * 1000 };
+const SESSION_WINDOW = { beforeMs: 0, afterMs: 24 * 60 * 60 * 1000 };
 
 function matchBookingsToSessions(bookings, registrations, { aliases = {} } = {}) {
   // webinarDate -> registrations for that session

@@ -22,10 +22,11 @@ function revenueRange(answer) {
   return (s && REVENUE_RANGES.find((r) => r.test(s))) || UNKNOWN_RANGE;
 }
 
-// A booking counts for a session when it lands between an hour before the
-// webinar starts and two days after, which covers the live booking push and
-// the follow-up emails without crediting a later webinar's bookings.
-const BOOKING_WINDOW = { beforeMs: 60 * 60 * 1000, afterMs: 2 * 24 * 60 * 60 * 1000 };
+// A booking counts for a session only when it comes in on the webinar or
+// right after it, the way Joelle counts in #collective-webinars: from the
+// start until her post-webinar stats go up (or 3 hours after the
+// start when there's no post). Later bookings are separate calls.
+const BOOKING_WINDOW = { beforeMs: 0, afterMs: 3 * 60 * 60 * 1000, maxAfterMs: 24 * 60 * 60 * 1000 };
 
 // The live attendance curve: how many attendees were in the room at each
 // minute, rebuilt from when each one joined and how long they stayed.
@@ -95,10 +96,13 @@ function buildWebinarStats(registrations, bookings, { slackPosts = {}, notes = {
     const day = DateTime.fromISO(webinarDate).setZone(timeZone).toISODate();
     const people = [...byEmail.values()];
     const happened = start <= now.getTime();
-    const bookedInWindow = (email) =>
-      (bookingsByEmail.get(email) || []).some((t) => t >= start - BOOKING_WINDOW.beforeMs && t <= start + BOOKING_WINDOW.afterMs);
+    const post = slackPosts[day];
+    const postedAt = post && post.postedAt ? new Date(post.postedAt).getTime() : null;
+    const windowEnd = postedAt && postedAt > start ? Math.min(postedAt, start + BOOKING_WINDOW.maxAfterMs) : start + BOOKING_WINDOW.afterMs;
+    const inWindow = (t) => t >= start - BOOKING_WINDOW.beforeMs && t <= windowEnd;
+    const bookedInWindow = (email) => (bookingsByEmail.get(email) || []).some(inWindow);
     const bookedAtInWindow = (email) => {
-      const t = (bookingsByEmail.get(email) || []).filter((x) => x >= start - BOOKING_WINDOW.beforeMs && x <= start + BOOKING_WINDOW.afterMs).sort((a, b) => a - b)[0];
+      const t = (bookingsByEmail.get(email) || []).filter(inWindow).sort((a, b) => a - b)[0];
       return t === undefined ? undefined : new Date(t).toISOString();
     };
 
@@ -123,7 +127,17 @@ function buildWebinarStats(registrations, bookings, { slackPosts = {}, notes = {
     const sum = (list, field) => list.reduce((s, r) => s + r[field], 0);
     const hi = rows.filter((r) => r.min25k);
     const lo = rows.filter((r) => !r.min25k);
-    const booked = sum(rows, 'booked');
+    // Booked counts every person who booked in the window, as Joelle does:
+    // registrants who came live, registrants who didn't, and people whose
+    // booking email couldn't be matched to a registration at all.
+    const windowBookings = bookings.filter((b) => inWindow(new Date(b.bookedAt).getTime()));
+    const bookerEmails = new Set(windowBookings.map((b) => b.email));
+    const booked = bookerEmails.size;
+    const bookedLive = sum(rows, 'booked');
+    const bookedOther = [...bookerEmails].filter((e) => !byEmail.has(e)).map((e) => {
+      const b = windowBookings.filter((x) => x.email === e).sort((x, y) => x.bookedAt.localeCompare(y.bookedAt))[0];
+      return { name: b.name || '', email: e, bookedAt: b.bookedAt, callType: b.callType || '' };
+    });
     const goalRows = hi.filter((r) => r.attended > 0);
     const curve = happened ? attendanceCurve(attendees) : [];
     // Minute after the start when each live attendee first booked, if they
@@ -143,7 +157,9 @@ function buildWebinarStats(registrations, bookings, { slackPosts = {}, notes = {
       attended: attendees.length,
       showRate: happened ? rate(attendees.length, people.length) : null,
       booked,
+      bookedLive,
       bookedNotLive: sum(rows, 'bookedNotLive'),
+      bookedOther,
       bookRate: rate(booked, attendees.length),
       attended25k: sum(hi, 'attended'),
       booked25k: sum(hi, 'booked'),

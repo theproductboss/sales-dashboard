@@ -384,6 +384,7 @@
       <div class="legend small" id="curveLegend" hidden></div>
       <h3>Booked by revenue range</h3>
       <div class="table-wrap"><table id="rangeTable"></table></div>
+      <p class="small" id="bookedOther" hidden></p>
       <div class="grid-notes">
         <div class="note-box" id="slackBox"></div>
         <div class="note-box" id="notesBox"></div>
@@ -391,8 +392,8 @@
     </section>
 
     <p class="muted small footnote">
-      Show rate is attended live ÷ registered. Book rate is calls booked ÷ live attendees, counting bookings from an hour before the
-      webinar to two days after. Joelle's Slack post divides bookings by the peak number in the room, so her percentage reads higher.
+      Show rate is attended live ÷ registered. Book rate is calls booked ÷ live attendees, counting bookings from the start of the
+      webinar until Joelle posts her stats in #collective-webinars (3 hours after the start if she hasn't posted), so the count matches hers. Later bookings are separate calls. Joelle's Slack post divides bookings by the peak number in the room, so her percentage reads higher.
       The minute-by-minute curve is rebuilt from when each attendee joined and how long they stayed, so its peak can differ slightly
       from WebinarJam's "max at one time."
     </p>
@@ -960,6 +961,13 @@ const past = WEBINARS.filter((w) => w.happened && w.attended > 0);
 const goalPct = 0.2;
 const pctOrDash = (r) => (r === null || r === undefined ? '—' : pct1(r * 1000, 1000).replace(/%$/, '') + '%');
 const wDate = (w) => fmtDate(w.webinarDate);
+// What makes up a webinar's Booked number (every booker from the start until Joelle's post).
+const bookedBreakdown = (w) => {
+  const parts = [`${w.bookedLive ?? w.booked} came live`];
+  if (w.bookedNotLive) parts.push(`${w.bookedNotLive} registered, not live`);
+  if ((w.bookedOther || []).length) parts.push(`${w.bookedOther.length} not matched to a registration`);
+  return `${pctOrDash(w.bookRate)} of live attendees · ${parts.join(' · ')}`;
+};
 const wDay = (w) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(w.webinarDate));
 const minuteLabel = (m) => `minute ${m}`;
 const clock = (w, m) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' })
@@ -1021,7 +1029,7 @@ function renderSession() {
   $('sessionKpis').innerHTML = w.happened ? [
     tile('Show rate', pctOrDash(w.showRate), `${w.attended} of ${w.registered} registered · goal 20%`),
     tile('Peak in the room', m ? m.peak : '—', m ? `at ${clock(w, m.peakMinute)} (minute ${m.peakMinute})` : 'no attendance data'),
-    tile('Booked a call', w.booked, `${pctOrDash(w.bookRate)} of live attendees${w.bookedNotLive ? ` · plus ${w.bookedNotLive} who didn't attend live` : ''}`),
+    tile('Booked a call', w.booked, bookedBreakdown(w)),
     tile('$25K+ book rate', pctOrDash(w.bookRate25k), `${w.booked25k} of ${w.attended25k} · ${w.goal.met} of ${w.goal.of} ranges over 20%`),
   ].join('') : tile('Registered so far', w.registered, 'This webinar hasn\'t happened yet');
 
@@ -1040,6 +1048,10 @@ function renderSession() {
       <td class="num">${w.happened ? pctOrDash(r.bookRate) : '—'}</td>
       <td>${!w.happened || !r.min25k ? '' : r.attended === 0 ? '<span class="muted small">no one attended</span>' : r.bookRate >= goalPct ? '<span class="pill good">Over 20%</span>' : '<span class="pill warn">Under 20%</span>'}</td></tr>`).join('') +
     `<tr><td><strong>Total</strong></td><td class="num"><strong>${w.registered}</strong></td><td class="num"><strong>${w.happened ? w.attended : '—'}</strong></td><td class="num"><strong>${w.happened ? pctOrDash(w.showRate) : '—'}</strong></td><td class="num"><strong>${w.happened ? w.booked : '—'}</strong></td><td class="num"><strong>${w.happened ? pctOrDash(w.bookRate) : '—'}</strong></td><td></td></tr></tbody>`;
+
+  const other = w.bookedOther || [];
+  $('bookedOther').hidden = !w.happened || !other.length;
+  $('bookedOther').innerHTML = other.length ? `<strong>Also booked, under an email that isn't on this webinar's registration list:</strong> ${other.map((b) => `${esc(b.name || b.email)} <span class="muted">(${esc(b.email)}${b.callType ? ', ' + esc(b.callType) : ''}, ${esc(fmtDate(b.bookedAt, true))})</span>`).join('; ')}. They count in the Booked total but not in the revenue ranges above. If one of them registered under another email, link the two in email-aliases.json.` : '';
 
   const sl = w.slack;
   $('slackBox').innerHTML = `<h4>Joelle's post-webinar stats (Slack)</h4>` + (sl
@@ -1268,7 +1280,7 @@ function webinarSummary(views, w) {
   const n = (f) => views.filter(f).length;
   const parts = [`${views.length} registered`];
   if (w.happened) parts.push(`${n((v) => v.r.attendedLive)} live`);
-  parts.push(`${n((v) => v.r.bookedForThis)} booked`);
+  parts.push(`${w.booked ?? n((v) => v.r.bookedForThis)} booked`);
   const paid = n((v) => v.paid);
   if (paid) parts.push(`${paid} paid`);
   parts.push(`${n((v) => v.source.ad)} from ads`);
@@ -1498,7 +1510,7 @@ function dashHtml(w, views, key) {
   const tiles = [
     tile('Registered', total, `${ads} from ads · ${total - ads} organic`),
     w.happened ? tile('Live', live, `${pct(live, total)} show rate`) : tile('Live', '—', 'Not happened yet'),
-    tile('Booked a call', booked, w.happened ? `${pct(booked, live)} of live attendees` : 'so far'),
+    tile('Booked a call', w.booked ?? booked, w.happened ? `${pct(w.booked ?? booked, live)} of live attendees${(w.bookedOther || []).length ? ` · ${w.bookedOther.length} under an email not on the list` : ''}` : 'so far'),
     tile('Paid', paidViews.length, paidViews.length ? `${money(cash)} from #payments` : 'none yet'),
   ];
   if (PROGRAM_LIST.length) {
@@ -1727,10 +1739,9 @@ function renderPatterns() {
   const timing = `<div class="who-grid">
     ${bucketTable('Webinar start → booked a call', bookedViews, [
       { label: 'Before it started', min: -Infinity, max: 0 },
-      { label: 'During the webinar', min: 0, max: 2 / 24 },
-      { label: '2–6 hours after', min: 2 / 24, max: 6 / 24 },
-      { label: 'Next day', min: 6 / 24, max: 1.5 },
-      { label: '1.5–2 days after', min: 1.5, max: Infinity },
+      { label: 'First hour', min: 0, max: 1 / 24 },
+      { label: 'Second hour', min: 1 / 24, max: 2 / 24 },
+      { label: 'After 2 hours', min: 2 / 24, max: Infinity },
     ], (v) => (new Date(v.r.bookedAt) - new Date(v.w.webinarDate)) / DAY_MS)}
     ${bucketTable('Booked a call → paid', paidViews.filter((v) => v.lead.bookedAt), [
       { label: 'Same day', min: -Infinity, max: 1 },
@@ -1747,7 +1758,8 @@ function renderPatterns() {
     ], (v) => (new Date(v.lead.paidAt) - new Date(v.lead.registeredAt)) / DAY_MS)}
   </div>`;
   const replayByWebinar = ws.map((w) => { const ns = (w.registrants || []).filter((r) => !r.attendedLive); return { w, n: ns.length, rep: ns.filter((r) => r.attendedReplay).length }; }).filter((x) => x.n);
-  const replayBooked = replay.filter((v) => v.r.bookedForThis).length;
+  // Replay watchers book after the webinar's count closes, so look at any later booking.
+  const replayBooked = replay.filter((v) => v.lead.bookedAt && v.lead.bookedAt >= v.w.webinarDate).length;
 
   $('patternsBody').innerHTML = `
     <p class="muted small">${ws.length} webinars · ${all.length} registrations. Each registration is judged as of when they signed up. Payments count once, for the last webinar before they paid.</p>
@@ -1762,7 +1774,7 @@ function renderPatterns() {
     <h3>First-time vs repeat attendees</h3>
     ${patternRows(repeat)}
     <h3>Replays</h3>
-    <p class="small"><strong>${pct(replay.length, noShows.length)}</strong> of no-shows watched the replay (${replay.length} of ${noShows.length}); ${replayBooked} of them booked a call within 48 hours.</p>
+    <p class="small"><strong>${pct(replay.length, noShows.length)}</strong> of no-shows watched the replay (${replay.length} of ${noShows.length}); ${replayBooked} of them booked a call afterwards.</p>
     <div class="table-wrap"><table class="breakdown"><thead><tr><th>Webinar</th><th class="num">No-shows</th><th class="num">Watched replay</th><th class="num">Replay %</th></tr></thead><tbody>${replayByWebinar.map((x) => `<tr><td>${esc(wDay(x.w))}</td><td class="num">${x.n}</td><td class="num">${x.rep}</td><td class="num"><strong>${pct(x.rep, x.n)}</strong></td></tr>`).join('')}</tbody></table></div>
     <h3>How long it takes</h3>
     ${timing}`;
