@@ -330,7 +330,14 @@ doesn't match a registration, each refresh tries, in order:
    match exactly one lead's registration, it goes to that lead. First names
    alone never match, and neither do names two leads share.
 
-Matches from 2 and 3 show a tag on the lead ("Paid as … (matched by name)") so
+Bookings get one more check, per webinar: a booking made from 1 hour before
+a webinar to 48 hours after, under an email that didn't register for it, goes
+to the one live attendee of that webinar with the same first name, if the
+last name agrees, they booked while the webinar was on, or the first name is
+in the booking email. This catches people who registered with a personal
+email and booked with a business one.
+
+Matches from 2 and 3 (and these webinar matches) show a tag on the lead ("Paid as … (matched by name)") so
 the team can check them. To link a pair by hand, or to stop a wrong automatic
 match (map the email to `null`), edit `email-aliases.json`, which is published
 with the private tracker page (never committed here, since it holds customer

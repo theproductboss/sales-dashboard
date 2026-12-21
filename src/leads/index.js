@@ -8,7 +8,7 @@ const { fetchBookings, fetchPayments, fetchThreadEmails, fetchPostWebinarStats }
 const { buildWebinarStats } = require('./webinarStats');
 const { fetchKitHistory, fetchEntryPoints, kitProfile, PROGRAMS } = require('./kit');
 const { isMetaAd } = require('./sources');
-const { buildNameIndex, matchItems } = require('./matchPeople');
+const { buildNameIndex, matchItems, matchBookingsToSessions } = require('./matchPeople');
 const { buildLeads } = require('./buildLeads');
 const { renderTracker } = require('./render');
 const { sampleInputs } = require('./sampleData');
@@ -133,7 +133,7 @@ async function buildPayload({ demo = DEMO } = {}) {
     leadEmails: new Set(registrations.map((r) => r.email)),
     nameIndex: buildNameIndex(registrations),
   };
-  const matchedBookings = matchItems(bookings, context);
+  const matchedBookings = matchBookingsToSessions(matchItems(bookings, context), registrations, context);
   const matchedPayments = matchItems(payments, { ...context, threadEmails });
   const leads = buildLeads(registrations, matchedBookings, matchedPayments);
 
@@ -141,7 +141,7 @@ async function buildPayload({ demo = DEMO } = {}) {
     .filter((p) => !context.leadEmails.has(p.email))
     .map(({ email, name, paidAt, amount, product }) => ({ email, name, paidAt, amount, product }))
     .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
-  const autoMatched = [...matchedBookings, ...matchedPayments].filter((i) => i.matchedBy === 'name' || i.matchedBy === 'thread');
+  const autoMatched = [...matchedBookings, ...matchedPayments].filter((i) => ['name', 'thread', 'session'].includes(i.matchedBy));
 
   if (kit) {
     for (const lead of leads) lead.kit = kitProfile(kit, lead.email);

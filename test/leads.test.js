@@ -205,3 +205,44 @@ test('counts Meta ads, including ad leads re-captured by a reminder email', () =
   assert.equal(isMetaAd({ source: 'metaphor' }), false);
   assert.equal(isMetaAd({ source: 'podcast', term: '52557124518780' }), false, 'only email links carry a re-captured ad');
 });
+
+test('matches a booking under another email to the one live attendee of that webinar with the same first name', () => {
+  const { matchBookingsToSessions } = require('../src/leads/matchPeople');
+  const start = '2026-12-14T18:00:00.000Z';
+  const regs = [
+    { email: 'ingleduej@x.com', firstName: 'Jami', lastName: '', webinarDate: start, attendedLive: true },
+    { email: 'nikki1@x.com', firstName: 'Nikki', lastName: 'A', webinarDate: start, attendedLive: true },
+    { email: 'nikki2@x.com', firstName: 'Nikki', lastName: 'B', webinarDate: start, attendedLive: true },
+    { email: 'sam@x.com', firstName: 'Sam', lastName: 'Lee', webinarDate: start, attendedLive: false },
+  ];
+  const b = (name, email, at = '2026-12-14T18:50:00.000Z') => ({ name, email, bookedAt: at });
+  const out = matchBookingsToSessions([
+    b('Jami Ingledue', 'farm@x.com'),
+    b('Nikki Smith', 'other@x.com'),
+    b('Sam Lee', 'sam.biz@x.com'),
+    b('Jami Ingledue', 'farm2@x.com', '2026-12-20T18:00:00.000Z'),
+  ], regs);
+  assert.equal(out[0].email, 'ingleduej@x.com');
+  assert.equal(out[0].matchedBy, 'session');
+  assert.equal(out[1].email, 'other@x.com', 'two live Nikkis, neither named Smith');
+  assert.equal(out[2].email, 'sam.biz@x.com', 'only live attendees are matched');
+  assert.equal(out[3].email, 'farm2@x.com', 'outside any webinar window');
+});
+
+test('a first-name-only booking match needs a second sign', () => {
+  const { matchBookingsToSessions } = require('../src/leads/matchPeople');
+  const start = '2026-12-14T18:00:00.000Z';
+  const regs = [
+    { email: 'cornettlisa@x.com', firstName: 'Lisa', lastName: '', webinarDate: start, attendedLive: true },
+    { email: 'roddynikeya@x.com', firstName: 'Nikeya', lastName: '', webinarDate: start, attendedLive: true },
+    { email: 'ranell.f@x.com', firstName: 'Ranell', lastName: 'Foxhoven', webinarDate: start, attendedLive: true },
+    { email: 'kate@x.com', firstName: 'Kate', lastName: 'Jones', webinarDate: start, attendedLive: true },
+  ];
+  const out = matchBookingsToSessions([
+    { name: 'Lisa Perry', email: 'zsazsa@x.com', bookedAt: '2026-12-14T22:04:00.000Z' },
+    { name: 'Nikeya Burnett', email: 'nikkiburnett@x.com', bookedAt: '2026-12-14T19:12:00.000Z' },
+    { name: 'Ranell', email: 'ranell@creations.com', bookedAt: '2026-12-15T01:08:00.000Z' },
+    { name: 'Kate Smith', email: 'ks@x.com', bookedAt: '2026-12-14T18:30:00.000Z' },
+  ], regs);
+  assert.deepEqual(out.map((b) => b.email), ['zsazsa@x.com', 'roddynikeya@x.com', 'ranell.f@x.com', 'ks@x.com']);
+});

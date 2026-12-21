@@ -29,7 +29,7 @@ function buildLeads(registrations, bookings, payments, now = new Date()) {
 
     // Bookings and payments that were linked from another email, so the
     // page can show how they were matched.
-    const how = { alias: 'linked by hand', thread: 'matched from the Slack thread', name: 'matched by name' };
+    const how = { alias: 'linked by hand', thread: 'matched from the Slack thread', name: 'matched by name', session: 'matched by first name to a live attendee of that webinar' };
     const otherEmails = [
       ...leadBookings.filter((b) => b.originalEmail).map((b) => `Booked as ${b.originalEmail} (${how[b.matchedBy]})`),
       ...leadPayments.filter((p) => p.originalEmail).map((p) => `Paid as ${p.originalEmail} (${how[p.matchedBy]})`),
