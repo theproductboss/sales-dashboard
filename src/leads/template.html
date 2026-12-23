@@ -367,6 +367,14 @@
       <div id="patternsBody"></div>
     </section>
 
+    <section class="card" id="comebackCard">
+      <div class="toolbar">
+        <h2>No-shows who registered again</h2>
+        <span class="muted small">People who registered but didn't come live, and registered for one of the next two webinars after missing it. Email vs ad is the link on their new registration.</span>
+      </div>
+      <div id="comebackBody"></div>
+    </section>
+
     <section class="card" id="sessionCard">
       <div class="toolbar">
         <h2 id="sessionTitle">Webinar</h2>
@@ -1145,6 +1153,7 @@ function renderWebinars() {
   renderBestCallout();
   renderWebinarTable();
   renderPatterns();
+  renderComeback();
   renderSession();
 }
 
@@ -1780,6 +1789,71 @@ function renderPatterns() {
     ${timing}`;
 }
 $('patternsRange').addEventListener('input', () => { patState.range = $('patternsRange').value; renderPatterns(); });
+
+// ---- No-shows who registered again (Webinar performance tab) ----
+// For each webinar that has happened: the people who registered but didn't
+// come live, and how many of them registered for one of the next two
+// webinars after missing it, by which link (email or ad), and whether they
+// then came live and booked. Grouped by the week of the webinar they missed.
+function comebackRows() {
+  const ws = WEBINARS.slice().sort((a, b) => a.webinarDate.localeCompare(b.webinarDate));
+  const weeks = new Map();
+  ws.forEach((w, i) => {
+    if (!w.happened) return;
+    const next = ws.slice(i + 1, i + 3);
+    const noShows = (w.registrants || []).filter((r) => !r.attendedLive);
+    const row = { noShows: noShows.length, again: 0, email: 0, ad: 0, other: 0, nextHappened: 0, live: 0, booked: 0 };
+    for (const r of noShows) {
+      let hit = null;
+      for (const n of next) {
+        // Only registrations made after the missed webinar started: people
+        // who signed up for several dates up front aren't a win-back.
+        const x = (n.registrants || []).find((y) => y.email === r.email && y.registeredAt >= w.webinarDate);
+        if (x) { hit = { n, x }; break; }
+      }
+      if (!hit) continue;
+      row.again += 1;
+      const g = sourceGroup(hit.x.utm || {}).key;
+      if (g === 'email' || g === 'ad_email') row.email += 1; else if (g === 'ad') row.ad += 1; else row.other += 1;
+      if (hit.n.happened) {
+        row.nextHappened += 1;
+        if (hit.x.attendedLive) row.live += 1;
+        if (hit.x.bookedForThis) row.booked += 1;
+      }
+    }
+    const wk = weekStartOf(w.webinarDate);
+    if (!weeks.has(wk)) weeks.set(wk, { week: wk, webinars: [], noShows: 0, again: 0, email: 0, ad: 0, other: 0, nextHappened: 0, live: 0, booked: 0 });
+    const agg = weeks.get(wk);
+    agg.webinars.push(w);
+    for (const k of ['noShows', 'again', 'email', 'ad', 'other', 'nextHappened', 'live', 'booked']) agg[k] += row[k];
+  });
+  return [...weeks.values()].sort((a, b) => b.week.localeCompare(a.week));
+}
+
+// Monday of the webinar's week, as YYYY-MM-DD in the team's time zone.
+function weekStartOf(iso) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(iso));
+  const d = new Date(day + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+function renderComeback() {
+  const rows = comebackRows();
+  if (!rows.length) { $('comebackBody').innerHTML = '<p class="muted">No webinars yet.</p>'; return; }
+  const total = rows.reduce((t, r) => { for (const k of Object.keys(t)) t[k] += r[k]; return t; }, { noShows: 0, again: 0, email: 0, ad: 0, other: 0, nextHappened: 0, live: 0, booked: 0 });
+  const cells = (r) => `<td class="num">${r.noShows}</td>
+    <td class="num"><strong>${r.again}</strong> <span class="muted small">${pct(r.again, r.noShows)}</span></td>
+    <td class="num">${r.email} <span class="muted small">${pct(r.email, r.again)}</span></td>
+    <td class="num">${r.ad} <span class="muted small">${pct(r.ad, r.again)}</span></td>
+    <td class="num">${r.other || ''}</td>
+    <td class="num">${r.nextHappened ? `${r.live} <span class="muted small">${pct(r.live, r.nextHappened)}</span>` : '<span class="muted small">not yet</span>'}${r.nextHappened && r.nextHappened < r.again ? `<div class="muted small">${r.again - r.nextHappened} still to come</div>` : ''}</td>
+    <td class="num">${r.nextHappened ? r.booked : ''}</td>`;
+  $('comebackBody').innerHTML = `<div class="table-wrap"><table class="breakdown">
+    <thead><tr><th>Week of the missed webinar</th><th class="num">No-shows</th><th class="num" title="Registered for one of the next two webinars after missing this one">Registered again</th><th class="num" title="Their new registration came from an email link">From email</th><th class="num" title="Their new registration came from a Meta ad">From an ad</th><th class="num" title="Instagram, no UTM or anything else">Other</th><th class="num" title="Came live to the webinar they registered for again (show rate in grey)">Came live</th><th class="num">Booked</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr><td>Week of ${esc(shortDay(r.week, { month: 'short', day: 'numeric' }))}<div class="muted small">${r.webinars.map((w) => esc(wDay(w))).join(', ')}</div></td>${cells(r)}</tr>`).join('')}
+    <tr><td><strong>All weeks</strong></td>${cells(total)}</tr></tbody></table></div>`;
+}
 
 
 // ---- Today & weekly tab ----

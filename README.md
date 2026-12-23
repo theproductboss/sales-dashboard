@@ -277,6 +277,13 @@ across groups of registrations:
 - **How long it takes:** webinar start → booking, booking → payment, and
   first registration → payment, with medians
 
+**No-shows who registered again** (same tab) tracks win-backs week by week:
+for each week's webinars, how many no-shows registered for one of the next
+two webinars after missing (sign-ups made beforehand don't count), how many
+of those came from an email link vs a Meta ad, and how many then came live
+and booked. Rows whose next webinar hasn't happened yet show "still to come".
+Counts only, no names.
+
 Each payment counts once, for the last webinar the person had been to before
 paying, so repeat registrants aren't counted as buyers twice.
 
