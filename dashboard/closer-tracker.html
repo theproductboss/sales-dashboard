@@ -191,6 +191,8 @@ table.grid td.leadcell { position: relative; }
 table.grid td.leadcell .tags { display: flex; gap: 4px; padding: 0 6px 5px; flex-wrap: wrap; }
 table.grid td.leadcell .tags .pill { font-size: 10px; padding: 0 6px; }
 table.grid td.leadcell .tags .pill.cal { color: var(--accent); }
+table.grid td.leadcell .tags .pill .dismiss { background: transparent; border: 0; color: inherit; font: inherit; font-size: 12px; line-height: 1; padding: 0 0 0 4px; margin-left: 2px; cursor: pointer; opacity: 0.7; }
+table.grid td.leadcell .tags .pill .dismiss:hover { opacity: 1; }
 table.grid input.est { color: #b8481f; font-style: italic; }
 table.grid select.closer-sel { font-weight: 600; }
 .col-closer { width: 8%; }
@@ -390,7 +392,7 @@ footer.defs b { color: var(--ink); }
   </section>
 
   <footer class="defs">
-    <p><b>Booked</b> = every call on the calendar for the period, by call date. <b>Completed</b> = booked − no-shows − lead cancels − rescheduled. <b>Show rate</b> = completed ÷ (booked − rescheduled). <b>Offer rate</b> = offers ÷ completed. <b>Close rate</b> = wins ÷ completed; the “of booked” line is wins ÷ booked, which is what the spreadsheet called “close rate (% of booked calls)”. <b>Average deal size</b> = revenue generated ÷ wins that have a revenue amount entered; wins logged without revenue are counted separately so they don’t pull the average down. <b>Source</b> and <b>revenue level</b> come from the booking in #collective-calls-booked and the webinar registration (UTM source meta/fb = Meta ads; no UTM = Instagram link), matched to the row by email, or by name when the email is blank; a value picked on the row overrides the match. <b>Calendly</b> rows were added automatically from the booking message in #collective-calls-booked: they land under Jill with the booking day as the date (orange) until someone sets the real call date, and the closer column moves them to whoever is taking the call. <b>Duplicate?</b> marks rows that share an email or full name with another row.</p>
+    <p><b>Booked</b> = every call on the calendar for the period, by call date. <b>Completed</b> = booked − no-shows − lead cancels − rescheduled. <b>Show rate</b> = completed ÷ (booked − rescheduled). <b>Offer rate</b> = offers ÷ completed. <b>Close rate</b> = wins ÷ completed; the “of booked” line is wins ÷ booked, which is what the spreadsheet called “close rate (% of booked calls)”. <b>Average deal size</b> = revenue generated ÷ wins that have a revenue amount entered; wins logged without revenue are counted separately so they don’t pull the average down. <b>Source</b> and <b>revenue level</b> come from the booking in #collective-calls-booked and the webinar registration (UTM source meta/fb = Meta ads; no UTM = Instagram link), matched to the row by email, or by name when the email is blank; a value picked on the row overrides the match. <b>Calendly</b> rows were added automatically from the booking message in #collective-calls-booked: they land under Jill with the booking day as the date (orange) until someone sets the real call date, and the closer column moves them to whoever is taking the call. <b>Duplicate?</b> marks rows that share an email or full name with another row; its × hides the flag for that pairing (it comes back only if another match appears).</p>
     <p>Weeks inside a month follow the spreadsheet: week 1 runs from the 1st through the first Sunday, then Monday–Sunday. A row in the Closer Tracker becomes a call as soon as it has a lead name; leave the date blank and it takes today (or the first day of that week). A nurturing lead counts as <b>overdue</b> when its follow-up date has passed, or when it has no follow-up date and nothing has been changed on it for more than 7 days. Historical rows were imported from the September, October and November trackers; 21 of them had no call date in the sheet and were placed on the first day of their sheet week.</p>
   </footer>
 </div>
@@ -973,8 +975,8 @@ function leadTags(r) {
   if (!r) return "";
   const t = [];
   if (r.booking) t.push(`<span class="pill cal" title="Added automatically from the Calendly booking in #collective-calls-booked (${new Date(r.booking.at).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })})">Calendly</span>`);
-  const d = dupsOf(r);
-  if (d.length) t.push(`<span class="pill warn" title="${esc("Also in the tracker: " + d.map(o => `${o.closer} · ${shortDate(o.date)} · ${o.status || "OPEN"}`).join("; "))}">Duplicate? ×${d.length + 1}</span>`);
+  const ok = new Set(r.dupOk || []), d = dupsOf(r).filter(o => !ok.has(o.id));
+  if (d.length) t.push(`<span class="pill warn" title="${esc("Also in the tracker: " + d.map(o => `${o.closer} · ${shortDate(o.date)} · ${o.status || "OPEN"}`).join("; "))}">Duplicate? ×${d.length + 1}${canWrite === false ? "" : `<button type="button" class="dismiss" data-dup-ok title="Not a duplicate — hide this flag">×</button>`}</span>`);
   return t.length ? `<div class="tags">${t.join("")}</div>` : "";
 }
 function rowHtml(r, w) {
@@ -1050,6 +1052,12 @@ trackerHost.addEventListener("change", e => {
   if (f === "date" && inp.classList.contains("est")) inp.classList.remove("est");
 });
 trackerHost.addEventListener("click", e => {
+  const ok = e.target.closest("[data-dup-ok]");
+  if (ok) {
+    const tr = ok.closest("tr"), r = calls.find(c => c.id === tr.dataset.id); if (!r || canWrite === false) return;
+    const rec = { ...r, dupOk: [...new Set([...(r.dupOk || []), ...dupsOf(r).map(o => o.id)])], updatedAt: new Date().toISOString() };
+    calls = calls.map(c => c.id === rec.id ? rec : c); ok.closest(".pill").remove(); writeDoc(rec); setStatus(`Duplicate flag cleared for ${rec.lead}.`); return;
+  }
   const b = e.target.closest("[data-del]"); if (!b) return;
   const tr = b.closest("tr"), id = tr.dataset.id;
   if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Delete?"; setTimeout(() => { b.classList.remove("armed"); b.textContent = "×"; }, 3500); return; }
