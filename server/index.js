@@ -31,9 +31,12 @@ async function seedIfEmpty(store) {
   console.log(`Seeded ${entries.length} documents from dashboard/data`);
 }
 // The cheat-sheet links were added after the first deploy: seed them on their own if none exist yet.
+// Adds any seed link the store doesn't have yet (by id). Existing links are never overwritten,
+// so edits made in the Cheat Sheet tab stay put and new seeds still show up after a deploy.
 async function seedLinks(store) {
-  if ((await store.all()).links.length) return;
-  const links = JSON.parse(fs.readFileSync(path.join(ROOT, "dashboard", "data", "links.json"), "utf8"));
+  const have = new Set((await store.all()).links.map(l => l.id));
+  const links = JSON.parse(fs.readFileSync(path.join(ROOT, "dashboard", "data", "links.json"), "utf8")).filter(l => !have.has(l.id));
+  if (!links.length) return;
   await store.setMany(links.map(l => ["links", l.id, l]));
   console.log(`Seeded ${links.length} cheat-sheet links`);
 }

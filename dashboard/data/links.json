@@ -1,7 +1,17 @@
 [
  {
+  "id": "l-closer-cheat-sheet",
+  "title": "Closer Cheat Sheet (Google Doc)",
+  "url": "https://docs.google.com/document/d/1TBMKjAZhlnA0QCKXJeTj7DZ748YLbfalHWNNXoPqHtc/edit?usp=sharing",
+  "group": "Closer cheat sheet",
+  "note": "The full closer cheat sheet: scripts, objections, offer details and process. Start here.",
+  "order": 0,
+  "createdAt": "2026-12-30T00:00:00.000Z",
+  "updatedAt": "2026-12-30T00:00:00.000Z"
+ },
+ {
   "id": "l-whop-8k",
-  "title": "12 months \u2014 $8,000 paid in full (Whop)",
+  "title": "12 months — $8,000 paid in full (Whop)",
   "url": "https://whop.com/checkout/plan_Cpa9zJTedswZy/?session=chs_XDcN4gMWe03Ce4",
   "group": "Payment links",
   "note": "Full year of the program. One payment of $8,000.",
@@ -11,7 +21,7 @@
  },
  {
   "id": "l-whop-8k-3pay",
-  "title": "3 months \u2014 $2,800 paid in full (Whop)",
+  "title": "3 months — $2,800 paid in full (Whop)",
   "url": "https://whop.com/checkout/plan_yW20cvjc9pIfs",
   "group": "Payment links",
   "note": "3-month membership. One payment of $2,800.",
@@ -21,7 +31,7 @@
  },
  {
   "id": "l-whop-8k-6pay",
-  "title": "6 months \u2014 $5,500 paid in full (Whop)",
+  "title": "6 months — $5,500 paid in full (Whop)",
   "url": "https://whop.com/checkout/plan_A9flUhcvaBHcj",
   "group": "Payment links",
   "note": "6-month membership. One payment of $5,500.",
@@ -31,7 +41,7 @@
  },
  {
   "id": "l-whop-12m-9800",
-  "title": "12 months \u2014 $9,800 paid in full (Whop)",
+  "title": "12 months — $9,800 paid in full (Whop)",
   "url": "https://whop.com/checkout/plan_njTOyfO8vTsHw",
   "group": "Payment links",
   "note": "Full year of the program. One payment of $9,800.",
@@ -41,7 +51,7 @@
  },
  {
   "id": "l-whop-inner-circle-20k",
-  "title": "Inner Circle Mastermind \u2014 12 months, $20,000 paid in full (Whop)",
+  "title": "Inner Circle Mastermind — 12 months, $20,000 paid in full (Whop)",
   "url": "https://whop.com/checkout/plan_Jisfn6Lj1ZpNR",
   "group": "Payment links",
   "note": "Inner Circle Mastermind, full year. One payment of $20,000.",
