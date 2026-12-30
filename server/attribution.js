@@ -7,7 +7,9 @@
 //     with the email, name and the revenue range picked on the booking form.
 //     This includes people who never registered for a webinar.
 //
-// Every hour the two are pulled, each tracker row is matched to a person
+// Every hour the two are pulled. New Calendly bookings become tracker rows on
+// their own (under the default closer, with the booking day as a stand-in call
+// date until someone sets the real one), and each tracker row is matched to a person
 // (by email first, then by name), and the match is written onto the call as
 // `attr`. Closers can override the source or revenue level on the row;
 // a hand-entered value always wins over the automatic one.
@@ -87,7 +89,7 @@ function parseBooking(m) {
   const name = text.match(/^(.*?)\s*<mailto:/i);
   // Only keep a revenue range; some bookings read "booked a The Collective Qualification call", which is a call type.
   const revenue = rev && /\$|under|zero|\dk\b/i.test(rev[1]) ? rev[1].trim() : "";
-  return { email, name: name ? name[1].trim() : "", bookedAt: new Date(Number(m.ts) * 1000).toISOString(), revenue };
+  return { ts: String(m.ts), email, name: name ? name[1].trim() : "", bookedAt: new Date(Number(m.ts) * 1000).toISOString(), revenue };
 }
 async function fetchBookings(token, channel, oldest) {
   const out = []; let cursor;
@@ -171,13 +173,57 @@ function matchCall(call, idx) {
 
 const same = (a, b) => JSON.stringify(a && { ...a, at: 0 }) === JSON.stringify(b && { ...b, at: 0 });
 
+// ---------- new bookings -> tracker rows ----------
+// Each Slack booking is remembered in the `bookings` collection (id = Slack ts) so it is handled once:
+// either linked to a row a closer had already typed in, or turned into a new row. Rows get the
+// default closer (the closer column on the row moves them), the booking day as an estimated call
+// date, and the revenue level from the booking form. Bookings older than SYNC_DAYS are left alone,
+// so turning this on doesn't flood the tracker with history that was tracked by hand.
+const SYNC_DAYS = 30;
+const dayET = iso => DateTime.fromISO(iso, { zone: "America/New_York" }).toISODate();
+function existingRowFor(b, calls) {
+  const email = b.email, name = norm(b.name), day = dayET(b.bookedAt);
+  const since = DateTime.fromISO(day).minus({ days: 1 }).toISODate();
+  // A row on or after the booking day for the same person is this booking, typed in by hand.
+  const cands = calls.filter(c => c.date >= since && ((c.email || "").trim().toLowerCase() === email || (c.attr && c.attr.email === email) || (name && norm(c.lead) === name)));
+  return cands.sort((x, y) => x.date.localeCompare(y.date))[0] || null;
+}
+async function syncBookings(store, bookings, env) {
+  const closer = env.BOOKINGS_DEFAULT_CLOSER || "Jill";
+  const cutoff = new Date(Date.now() - SYNC_DAYS * 86400000).toISOString();
+  // BOOKINGS_SINCE (ISO date): bookings before it are remembered but don't become rows. Used when
+  // switching the sync on, so weeks that were already tracked by hand aren't double-counted.
+  const since = env.BOOKINGS_SINCE ? DateTime.fromISO(env.BOOKINGS_SINCE, { zone: "America/New_York" }).toUTC().toISO() : "";
+  const state = await store.all();
+  const seen = new Set(state.bookings.map(b => b.id));
+  let created = 0, linked = 0, skipped = 0;
+  for (const b of bookings) {
+    if (b.bookedAt < cutoff) continue;
+    const id = "bk-" + b.ts.replace(".", "-");
+    if (seen.has(id)) continue;
+    const row = existingRowFor(b, state.calls);
+    const rec = { id, email: b.email, name: b.name, revenue: b.revenue, bookedAt: b.bookedAt, seenAt: new Date().toISOString() };
+    if (row) { rec.callId = row.id; rec.linked = true; linked++; }
+    else if (since && b.bookedAt < since) { rec.skipped = true; skipped++; }
+    else {
+      const call = { id: "c-" + id, closer, lead: b.name || b.email, email: b.email, date: dayET(b.bookedAt), dateEstimated: true, status: "OPEN", callType: "New Consult",
+        offer: false, noShow: false, cxl: false, deposit: false, revenue: 0, cash: 0, notes: "", followUp: "", memo: "", bonuses: "", leadSource: "", revenueLevel: "",
+        booking: { id, at: b.bookedAt, revenue: b.revenue }, confirmed: false, source: "calendly:#collective-calls-booked", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      await store.set("calls", call.id, call); state.calls.push(call); rec.callId = call.id; created++;
+    }
+    await store.set("bookings", id, rec); seen.add(id);
+  }
+  return { created, linked, skipped };
+}
+
 async function refresh(store, env = process.env) {
   const status = { at: new Date().toISOString(), ok: false };
   try {
     const token = env.SLACK_BOT_TOKEN, key = env.WEBINARJAM_API_KEY, channel = env.CALLS_BOOKED_CHANNEL_ID || "C09UEM5M1V5";
-    if (!token || !key) throw new Error("SLACK_BOT_TOKEN and WEBINARJAM_API_KEY are not both set");
+    if (!token) throw new Error("SLACK_BOT_TOKEN is not set");
     const oldest = new Date(Date.now() - LOOKBACK_DAYS * 86400000);
-    const [regs, bookings] = await Promise.all([fetchRegistrations(key, env.WEBINARJAM_NAME_INCLUDES || "Collective Webinar"), fetchBookings(token, channel, oldest)]);
+    const [regs, bookings] = await Promise.all([key ? fetchRegistrations(key, env.WEBINARJAM_NAME_INCLUDES || "Collective Webinar") : [], fetchBookings(token, channel, oldest)]);
+    const sync = await syncBookings(store, bookings, env);
     const idx = buildIndex(regs, bookings);
     const calls = (await store.all()).calls;
     let matched = 0, changed = 0;
@@ -186,8 +232,8 @@ async function refresh(store, env = process.env) {
       if (attr) matched++;
       if (attr && !same(attr, c.attr)) { changed++; await store.set("calls", c.id, { ...c, attr }); }
     }
-    Object.assign(status, { ok: true, registrants: idx.people.size, bookings: bookings.length, calls: calls.length, matched, changed });
-    console.log(`Attribution: ${idx.people.size} registrants, ${bookings.length} bookings, ${matched}/${calls.length} calls matched (${changed} updated)`);
+    Object.assign(status, { ok: true, registrants: idx.people.size, bookings: bookings.length, calls: calls.length, matched, changed, ...sync, webinarjam: !!key });
+    console.log(`Attribution: ${idx.people.size} registrants, ${bookings.length} bookings (${sync.created} new rows, ${sync.linked} linked), ${matched}/${calls.length} calls matched (${changed} updated)`);
   } catch (e) {
     status.error = e.message; console.warn("Attribution refresh failed:", e.message);
   }
@@ -196,9 +242,10 @@ async function refresh(store, env = process.env) {
 }
 
 function schedule(store, env = process.env) {
-  if (!env.SLACK_BOT_TOKEN || !env.WEBINARJAM_API_KEY) { console.warn("Attribution is off: SLACK_BOT_TOKEN / WEBINARJAM_API_KEY not set."); return; }
+  if (!env.SLACK_BOT_TOKEN) { console.warn("Booking sync and attribution are off: SLACK_BOT_TOKEN not set."); return; }
+  if (!env.WEBINARJAM_API_KEY) console.warn("WEBINARJAM_API_KEY not set: bookings sync, but sources from webinar registrations won't.");
   setTimeout(() => refresh(store, env), 15000);
   setInterval(() => refresh(store, env), 60 * 60 * 1000);
 }
 
-module.exports = { refresh, schedule, matchCall, buildIndex, sourceOf, parseBooking };
+module.exports = { refresh, schedule, syncBookings, matchCall, buildIndex, sourceOf, parseBooking };

@@ -186,7 +186,14 @@ td button.jump.open { font-size: 13px; }
 .wk:first-child { margin-top: 4px; }
 .wk h3 { font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
 .wk h3 span { color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0; margin-left: 6px; }
-table.grid { min-width: 2040px; }
+table.grid { min-width: 2140px; }
+table.grid td.leadcell { position: relative; }
+table.grid td.leadcell .tags { display: flex; gap: 4px; padding: 0 6px 5px; flex-wrap: wrap; }
+table.grid td.leadcell .tags .pill { font-size: 10px; padding: 0 6px; }
+table.grid td.leadcell .tags .pill.cal { color: var(--accent); }
+table.grid input.est { color: #b8481f; font-style: italic; }
+table.grid select.closer-sel { font-weight: 600; }
+.col-closer { width: 8%; }
 table.grid th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 4px 6px; white-space: normal; line-height: 1.2; vertical-align: bottom; border-bottom: 1px solid var(--line-strong); position: static; background: transparent; }
 table.grid th.c, table.grid td.c { text-align: center; }
 table.grid th.r { text-align: right; }
@@ -383,7 +390,7 @@ footer.defs b { color: var(--ink); }
   </section>
 
   <footer class="defs">
-    <p><b>Booked</b> = every call on the calendar for the period, by call date. <b>Completed</b> = booked − no-shows − lead cancels − rescheduled. <b>Show rate</b> = completed ÷ (booked − rescheduled). <b>Offer rate</b> = offers ÷ completed. <b>Close rate</b> = wins ÷ completed; the “of booked” line is wins ÷ booked, which is what the spreadsheet called “close rate (% of booked calls)”. <b>Average deal size</b> = revenue generated ÷ wins that have a revenue amount entered; wins logged without revenue are counted separately so they don’t pull the average down. <b>Source</b> and <b>revenue level</b> come from the booking in #collective-calls-booked and the webinar registration (UTM source meta/fb = Meta ads; no UTM = Instagram link), matched to the row by email, or by name when the email is blank; a value picked on the row overrides the match.</p>
+    <p><b>Booked</b> = every call on the calendar for the period, by call date. <b>Completed</b> = booked − no-shows − lead cancels − rescheduled. <b>Show rate</b> = completed ÷ (booked − rescheduled). <b>Offer rate</b> = offers ÷ completed. <b>Close rate</b> = wins ÷ completed; the “of booked” line is wins ÷ booked, which is what the spreadsheet called “close rate (% of booked calls)”. <b>Average deal size</b> = revenue generated ÷ wins that have a revenue amount entered; wins logged without revenue are counted separately so they don’t pull the average down. <b>Source</b> and <b>revenue level</b> come from the booking in #collective-calls-booked and the webinar registration (UTM source meta/fb = Meta ads; no UTM = Instagram link), matched to the row by email, or by name when the email is blank; a value picked on the row overrides the match. <b>Calendly</b> rows were added automatically from the booking message in #collective-calls-booked: they land under Jill with the booking day as the date (orange) until someone sets the real call date, and the closer column moves them to whoever is taking the call. <b>Duplicate?</b> marks rows that share an email or full name with another row.</p>
     <p>Weeks inside a month follow the spreadsheet: week 1 runs from the 1st through the first Sunday, then Monday–Sunday. A row in the Closer Tracker becomes a call as soon as it has a lead name; leave the date blank and it takes today (or the first day of that week). A nurturing lead counts as <b>overdue</b> when its follow-up date has passed, or when it has no follow-up date and nothing has been changed on it for more than 7 days. Historical rows were imported from the September, October and November trackers; 21 of them had no call date in the sheet and were placed on the first day of their sheet week.</p>
   </footer>
 </div>
@@ -936,10 +943,11 @@ function renderTracker(force) {
   $("#tabs").innerHTML = settings.closers.map(c => { const n = calls.filter(r => r.closer === c.name && r.date.slice(0, 7) === ym).length;
     return `<button type="button" role="tab" aria-selected="${state.tab === c.name}" data-tab="${esc(c.name)}"><span class="dot" style="background:var(--${c.color})"></span>${esc(c.name)}<span class="n">${n}</span></button>`; }).join("");
   for (const b of $("#tabs").children) b.onclick = () => { state.tab = b.dataset.tab; renderTracker(true); };
-  $("#tracker-sub").textContent = `${monthLabel} · ${state.tab}. ${canWrite === false ? "Read-only for your account." : "Pick the month and the closer, then type into a row; it saves when you leave the cell."}`;
+  const est = calls.filter(r => r.closer === state.tab && r.date.slice(0, 7) === ym && r.dateEstimated && r.booking).length;
+  $("#tracker-sub").textContent = `${monthLabel} · ${state.tab}. ${canWrite === false ? "Read-only for your account." : "Pick the month and the closer, then type into a row; it saves when you leave the cell."}${est ? ` ${est} booking${est === 1 ? " was" : "s were"} added from Calendly and still ${est === 1 ? "needs its" : "need their"} call date (shown in orange on the booking day).` : ""}`;
   const weeks = monthWeeks(ym);
   const rows = calls.filter(r => r.closer === state.tab && r.date.slice(0, 7) === ym);
-  const head = `<thead><tr><th class="col-lead">Lead name</th><th class="col-email">Email</th><th class="col-src">Source</th><th class="col-rev">Revenue level</th><th class="col-date">Date of call</th><th class="c col-chk">Offer made?</th><th class="c col-chk">No show?</th><th class="c col-chk">Lead cxl?</th><th class="col-status">Sales status</th><th class="c col-chk">Deposit received?</th><th class="r col-num">Total revenue generated</th><th class="r col-num">Cash collected today</th><th class="col-type">Call type</th><th>Next steps</th><th class="col-date">Follow-up date</th><th class="col-wide">Notes</th><th class="col-wide">Bonuses promised</th><th class="x"></th></tr></thead>`;
+  const head = `<thead><tr><th class="col-lead">Lead name</th><th class="col-closer">Closer</th><th class="col-email">Email</th><th class="col-src">Source</th><th class="col-rev">Revenue level</th><th class="col-date">Date of call</th><th class="c col-chk">Offer made?</th><th class="c col-chk">No show?</th><th class="c col-chk">Lead cxl?</th><th class="col-status">Sales status</th><th class="c col-chk">Deposit received?</th><th class="r col-num">Total revenue generated</th><th class="r col-num">Cash collected today</th><th class="col-type">Call type</th><th>Next steps</th><th class="col-date">Follow-up date</th><th class="col-wide">Notes</th><th class="col-wide">Bonuses promised</th><th class="x"></th></tr></thead>`;
   trackerHost.innerHTML = weeks.map((w, i) => {
     const wr = rows.filter(r => inRange(r, w)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || "").localeCompare(b.createdAt || ""));
     const m = metrics(wr);
@@ -954,15 +962,31 @@ function renderTracker(force) {
     if (j.id) { const tr = trackerHost.querySelector(`tr[data-id="${j.id}"]`); if (tr) { tr.classList.add("flash"); tr.querySelector('[data-f="lead"]')?.focus({ preventScroll: true }); setTimeout(() => tr.classList.remove("flash"), 3000); } }
   }
 }
+// Same person twice? Rows that share an email, or the same full name, anywhere in the tracker.
+const normName = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z\s'-]/g, " ").replace(/\s+/g, " ").trim();
+function dupsOf(r) {
+  if (!r) return [];
+  const em = (r.email || r.attr?.email || "").trim().toLowerCase(), nm = normName(r.lead);
+  return calls.filter(o => o.id !== r.id && ((em && ((o.email || o.attr?.email || "").trim().toLowerCase() === em)) || (nm && nm.includes(" ") && normName(o.lead) === nm)));
+}
+function leadTags(r) {
+  if (!r) return "";
+  const t = [];
+  if (r.booking) t.push(`<span class="pill cal" title="Added automatically from the Calendly booking in #collective-calls-booked (${new Date(r.booking.at).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })})">Calendly</span>`);
+  const d = dupsOf(r);
+  if (d.length) t.push(`<span class="pill warn" title="${esc("Also in the tracker: " + d.map(o => `${o.closer} · ${shortDate(o.date)} · ${o.status || "OPEN"}`).join("; "))}">Duplicate? ×${d.length + 1}</span>`);
+  return t.length ? `<div class="tags">${t.join("")}</div>` : "";
+}
 function rowHtml(r, w) {
   const dis = canWrite === false ? " disabled" : "", chk = v => v ? " checked" : "";
   const st = r?.status || "OPEN";
   return `<tr data-id="${esc(r?.id || "")}" data-from="${w.from}" data-to="${w.to}" class="${r ? "" : "new"}">
-    <td><input data-f="lead" type="text" autocomplete="off" value="${esc(r?.lead || "")}" placeholder="${r ? "" : "+ add a lead"}" aria-label="Lead name"${dis}></td>
+    <td class="leadcell"><input data-f="lead" type="text" autocomplete="off" value="${esc(r?.lead || "")}" placeholder="${r ? "" : "+ add a lead"}" aria-label="Lead name"${dis}>${leadTags(r)}</td>
+    <td><select data-f="closer" class="closer-sel" aria-label="Closer"${dis}>${settings.closers.map(c => `<option${(r?.closer || state.tab) === c.name ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></td>
     <td><input data-f="email" type="email" autocomplete="off" value="${esc(r?.email || "")}" placeholder="${r?.attr?.email && !r?.email ? esc(r.attr.email) : ""}" aria-label="Email"${dis}></td>
     <td>${autoSelect("leadSource", r, SOURCES, r?.attr?.source, r?.attr ? `Matched by ${r.attr.matchedBy}${r.attr.campaign ? " · " + r.attr.campaign : ""}` : "")}</td>
     <td>${autoSelect("revenueLevel", r, REV_LEVELS, r?.attr?.revenueLevel || r?.attr?.bookingRevenue, r?.attr?.revenueLevel ? "From the webinar registration form" : r?.attr?.bookingRevenue ? "From the booking form" : "")}</td>
-    <td><input data-f="date" type="date" value="${r?.date || ""}" aria-label="Date of call"${dis}></td>
+    <td><input data-f="date" type="date" class="${r?.dateEstimated ? "est" : ""}" value="${r?.date || ""}" title="${r?.dateEstimated ? "Booking day, not the call date yet — set the real date" : ""}" aria-label="Date of call"${dis}></td>
     <td class="c"><input data-f="offer" type="checkbox"${chk(r?.offer)} aria-label="Offer made"${dis}></td>
     <td class="c"><input data-f="noShow" type="checkbox"${chk(r?.noShow)} aria-label="No show"${dis}></td>
     <td class="c"><input data-f="cxl" type="checkbox"${chk(r?.cxl)} aria-label="Lead cancelled"${dis}></td>
@@ -986,7 +1010,7 @@ function autoSelect(f, r, opts, auto, title) {
 function readRow(tr) {
   const g = f => tr.querySelector(`[data-f="${f}"]`);
   const prev = calls.find(c => c.id === tr.dataset.id) || {};
-  const rec = { ...prev, id: tr.dataset.id, closer: state.tab, lead: g("lead").value.trim(), email: g("email").value.trim(), leadSource: g("leadSource").value, revenueLevel: g("revenueLevel").value, date: g("date").value, offer: g("offer").checked, noShow: g("noShow").checked, cxl: g("cxl").checked,
+  const rec = { ...prev, id: tr.dataset.id, closer: g("closer").value || state.tab, lead: g("lead").value.trim(), email: g("email").value.trim(), leadSource: g("leadSource").value, revenueLevel: g("revenueLevel").value, date: g("date").value, offer: g("offer").checked, noShow: g("noShow").checked, cxl: g("cxl").checked,
     status: g("status").value, deposit: g("deposit").checked, revenue: +g("revenue").value || 0, cash: +g("cash").value || 0, callType: g("callType").value, notes: g("notes").value.trim(), followUp: g("followUp").value || "", memo: g("memo").value.trim(), bonuses: g("bonuses").value.trim(),
     confirmed: prev.confirmed ?? false, source: prev.source || "dashboard", createdAt: prev.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
   if (rec.date !== prev.date) rec.dateEstimated = false;
@@ -1022,6 +1046,8 @@ trackerHost.addEventListener("change", e => {
   const i = calls.findIndex(c => c.id === rec.id); if (i >= 0) calls[i] = rec; else calls.push(rec);
   renderTop();
   writeDoc(rec);
+  if (f === "closer" && rec.closer !== state.tab) { setStatus(`${rec.lead} moved to ${rec.closer}'s tracker.`); inp.blur(); renderTracker(true); }
+  if (f === "date" && inp.classList.contains("est")) inp.classList.remove("est");
 });
 trackerHost.addEventListener("click", e => {
   const b = e.target.closest("[data-del]"); if (!b) return;

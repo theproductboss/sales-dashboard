@@ -193,6 +193,21 @@ level on the row to override the match. Needs `SLACK_BOT_TOKEN` and
 `WEBINARJAM_API_KEY` on the service (optional `CALLS_BOOKED_CHANNEL_ID`,
 `WEBINARJAM_NAME_INCLUDES`); without them the panel stays empty.
 
+**Bookings become rows on their own** (same hourly job): every "booked a call"
+message in #collective-calls-booked ("completed a form" messages are ignored)
+is remembered in the `bookings` collection, keyed by its Slack timestamp. If a
+closer already typed that person in (same email or full name, call date on or
+after the booking day) the booking is linked to that row. Otherwise a row is
+created under the default closer (`BOOKINGS_DEFAULT_CLOSER`, Jill) with the
+name, email, revenue level and the booking day as an estimated call date
+(orange in the grid until someone sets the real date). The Closer column on the
+row moves it to whoever is actually taking the call. Rows that share an email
+or full name with another row get a "Duplicate?" pill listing the others.
+Bookings older than 30 days are never imported; set `BOOKINGS_SINCE`
+(ISO date) when switching the sync on so earlier bookings in that window are
+marked seen instead of becoming back-dated rows. Only `SLACK_BOT_TOKEN` is
+needed for this part.
+
 ### New Students tab
 
 Every call marked WIN with a call date in the last 30, 60 or 90 days (chips at

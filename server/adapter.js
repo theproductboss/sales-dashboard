@@ -5,7 +5,7 @@
 (() => {
   const POLL_MS = 15000;
   let state = null, etag = null, timer = null, pulling = null;
-  const listeners = { calls: [], reviews: [], links: [], settings: [], attribution: [] };
+  const listeners = { calls: [], reviews: [], links: [], bookings: [], settings: [], attribution: [] };
   const meta = { fromCache: false, hasPendingWrites: false };
 
   const snapFor = c => c === "settings" || c === "attribution"
@@ -24,7 +24,7 @@
         const next = await r.json();
         const changed = !state || next.etag !== etag;
         etag = next.etag; state = next;
-        if (changed) { emit("calls"); emit("reviews"); emit("links"); emit("settings"); emit("attribution"); }
+        if (changed) { emit("calls"); emit("reviews"); emit("links"); emit("bookings"); emit("settings"); emit("attribution"); }
       } catch (e) { console.warn("Closer Tracker: could not refresh", e.message); }
       finally { pulling = null; }
     })();
